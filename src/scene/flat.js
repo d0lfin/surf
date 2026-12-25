@@ -1,7 +1,41 @@
 import { Viewport, islandScale } from './camera.js';
-import { project as toMap, DEG, clamp } from '../geo.js';
+import { project as toMap, DEG, clamp, smooth } from '../geo.js';
 import { groundData } from './ground.js';
-import { RIDER_HEIGHT } from '../break.js';
+import { preservePhase, waveCycle } from './ocean.js';
+import { drawProfile } from './profile.js';
+
+// Interpolate depth isolines once from the same shelf grid as the GPU. They
+// must stay in place as the waves move. Source depths are in decimetres.
+function contours(grid) {
+  const path = new Path2D();
+  for (let row = 0; row < 256; row++)
+    for (let col = 0; col < 448; col++) {
+      const i = row * 449 + col;
+      const a = grid[i],
+        b = grid[i + 1],
+        c = grid[i + 450],
+        d = grid[i + 449];
+      const lo = Math.min(a, b, c, d),
+        hi = Math.max(a, b, c, d);
+      if (hi === lo || lo > 195 || hi < 15) continue;
+      const x = col * 32 - 6144,
+        z = row * 32 - 4608;
+      for (let depth = 15; depth <= 195; depth += 30) {
+        if (depth < lo || depth >= hi) continue;
+        let odd = false;
+        function point(dx, dz) {
+          if (odd) path.lineTo(x + 32 * dx, z + 32 * dz);
+          else path.moveTo(x + 32 * dx, z + 32 * dz);
+          odd = !odd;
+        }
+        if (a > depth !== b > depth) point((depth - a) / (b - a), 0);
+        if (b > depth !== c > depth) point(1, (depth - b) / (c - b));
+        if (c > depth !== d > depth) point((depth - d) / (c - d), 1);
+        if (d > depth !== a > depth) point(0, (depth - a) / (d - a));
+      }
+    }
+  return path;
+}
 
 // Interactive plan and section for browsers without WebGL 2. This reads the
 // very same geometry, station and weather as the perspective renderer.
@@ -16,8 +50,7 @@ export function flatWorld(canvas, assets, events) {
     islandPath = new Path2D(),
     roads = new Path2D(),
     localRoad = new Path2D();
-  const shores = new Path2D(),
-    rail = new Path2D();
+  const rail = new Path2D();
   function line(path, data, start = 0) {
     for (let i = start; i < data.length; i += 2) {
       if (i === start) path.moveTo(data[i], data[i + 1]);
@@ -36,14 +69,11 @@ export function flatWorld(canvas, assets, events) {
     }
     line(islandPath, points);
   }
-  for (let x = -4900; x <= 5900; x += 5) {
-    const z = terrain.coast(x);
-    if (x === -4900) shores.moveTo(x, z);
-    else shores.lineTo(x, z);
-  }
+  let isobaths,
+    lastTime = 0;
   let w, h, pixel, scale, c, s, current, light;
   function setWaves(wave) {
-    current = wave;
+    current = preservePhase(current, wave, lastTime);
   }
   function sunlight(sun) {
     light = sun;
@@ -72,10 +102,10 @@ export function flatWorld(canvas, assets, events) {
   }
   function waveLines(t) {
     const { view: v } = controls;
-    const period = current.period || 9;
+    const cycle = waveCycle(current, t);
     const length = clamp(current.length || 32, 13, 75);
     for (let i = 0; i < 9; i++) {
-      const d = (i + 1 - ((t / period) % 1)) * length;
+      const d = (i + 1 - (cycle - Math.floor(cycle))) * length;
       const path = new Path2D();
       const left = Math.round(v.x - v.range * 1.6 - 60);
       for (let x = left; x < v.x + v.range * 1.6 + 60; x += clamp(v.range / 230, 0.52, 14)) {
@@ -89,88 +119,9 @@ export function flatWorld(canvas, assets, events) {
         'rgba(226,255,255,' + 0.87 * Math.exp(-d / 115) * clamp(current.height) + ')',
         clamp(current.height * 2, 1.3, 4)
       );
-      if (uniforms.showReef.value) stroke(path, '#a5e5ad5c', 2);
     }
   }
-  function profile(t) {
-    const wave = current;
-    const panelSpace = options.panel && (w > 800 || (w >= 540 && h <= 620)) ? Math.min(342, w * 0.34) : 0;
-    const center = (w - panelSpace) * 0.5,
-      j = wave.period > 0 ? t / wave.period : 0;
-    const ppu = Math.min(h * 0.147, (w - panelSpace) * 0.14);
-    const mid = h * 0.59;
-    const sky = ctx.createLinearGradient(0, 0, 0, mid);
-    sky.addColorStop(0, light.warm > 0.3 ? '#785a85' : '#54bbe8');
-    sky.addColorStop(1, light.warm > 0.3 ? '#ffbf6b' : '#e4faff');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
-    const sunY = mid - Math.sin(light.altitude * DEG) * 0.48 * h;
-    ctx.fillStyle = '#ffed9c';
-    ctx.beginPath();
-    ctx.arc(0.62 * w, sunY, Math.min(w, h) * 0.049, 0, Math.PI * 2);
-    ctx.fill();
-    const cx = center + ppu * 0.67 * Math.sin(j * Math.PI * 2);
-    const sea = ctx.createLinearGradient(0, mid - ppu * 0.7, 0, h);
-    sea.addColorStop(0, '#1ccac1');
-    sea.addColorStop(1, '#064c71');
-    const crest = x => {
-      const u = (x - cx) / ppu;
-      const k = u < 0 ? 1.12 : 2.1;
-      const peak = 1 / (1 + (u / k) ** 2);
-      return mid + wave.height * ppu * (0.39 - peak) + ppu * 0.027 * Math.sin(u * 3 + j * 6.28);
-    };
-    ctx.fillStyle = '#147999';
-    ctx.fillRect(0, mid - ppu * 0.63, w, h);
-    ctx.beginPath();
-    ctx.moveTo(-1, h);
-    for (let x = 0; x < w + 4; x += 2) ctx.lineTo(x, crest(x));
-    ctx.lineTo(w, h);
-    ctx.fillStyle = sea;
-    ctx.fill();
-    ctx.beginPath();
-    for (let x = cx - ppu * 0.53; x < cx + ppu * 0.88; x += 2) ctx.lineTo(x, crest(x));
-    ctx.strokeStyle = 'white';
-    ctx.lineWidth = ppu * 0.057;
-    ctx.stroke();
-    if (options.surfers && wave.surfers && light.visible) {
-      const fx = cx - ppu * 0.43,
-        fy = crest(fx);
-      ctx.save();
-      ctx.translate(fx, fy);
-      ctx.scale(ppu, ppu);
-      ctx.rotate(-0.27);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 1.02, 0.051, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffd064';
-      ctx.fill();
-      function line(color, weight, ...p) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = weight;
-        ctx.beginPath();
-        for (const [x, y] of p) ctx.lineTo(x, y);
-        ctx.stroke();
-      }
-      line('#93462d', 0.114, [-0.39, -0.07], [-0.37, -0.43], [0.06, -0.73], [0.32, -0.44], [0.39, -0.06]);
-      line('#102e38', 0.21, [-0.18, -0.56], [0.06, -0.71], [0.26, -0.53]);
-      line('#aa4a2d', 0.087, [-0.71, -1.34], [-0.13, -1.19], [0.59, -0.84]);
-      line('#fc622e', 0.31, [0.06, -0.78], [-0.12, -1.19]);
-      ctx.fillStyle = '#894325';
-      ctx.beginPath();
-      ctx.arc(-0.21, -RIDER_HEIGHT + 0.3, 0.143, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-  function draw(ms, t) {
-    const moving = controls.step(ms);
-    const v = controls.view;
-    const national = islandScale(v, controls.width / controls.height);
-    uniforms.island.value = Number(national);
-    scale = h / (v.range * 0.788);
-    c = Math.cos(v.yaw);
-    s = Math.sin(v.yaw);
-    ctx.setTransform(pixel, 0, 0, pixel, 0, 0);
-    ctx.lineCap = ctx.lineJoin = 'round';
+  function plan(v, t, national) {
     ctx.fillStyle = '#0c486e';
     ctx.fillRect(0, 0, w, h);
     ctx.save();
@@ -188,7 +139,13 @@ export function flatWorld(canvas, assets, events) {
     ]) {
       stroke(path, col, width * (national ? 58 : 1));
     }
-    if (!national) waveLines(t);
+    if (!national) {
+      waveLines(t);
+      if (uniforms.showReef.value) {
+        isobaths ??= contours(terrain.depth);
+        stroke(isobaths, '#b0fbdcbf', 1.25 / scale);
+      }
+    }
     stroke(path, '#f1d89b', national ? 2170 : 12);
     ctx.fillStyle = '#84ad5d';
     ctx.fill(path, 'evenodd');
@@ -209,14 +166,31 @@ export function flatWorld(canvas, assets, events) {
       }
     }
     ctx.restore();
-    if (!national && v.range < 42 && options.follow) profile(t);
-    ctx.fillStyle = 'rgba(2,18,45,' + 0.73 * (1 - light.daylight) + ')';
+  }
+  function draw(ms, t) {
+    const moving = controls.step(ms);
+    const v = controls.view;
+    const national = islandScale(v, controls.width / controls.height);
+    uniforms.island.value = Number(national);
+    scale = h / (v.range * 0.788);
+    c = Math.cos(v.yaw);
+    s = Math.sin(v.yaw);
+    ctx.setTransform(pixel, 0, 0, pixel, 0, 0);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    lastTime = t;
+    const section = !national && v.range < 42 && options.follow;
+    if (section) drawProfile(ctx, w, h, current, light, t, options);
+    else plan(v, t, national);
+    // The section has its own sunrise/sunset palette. Only darken it after
+    // the solar disc disappears, otherwise the horizon is tinted twice.
+    const darkness = section ? 0.86 * (1 - smooth(-10, -0.83, light.altitude)) : 0.73 * (1 - light.daylight);
+    ctx.fillStyle = 'rgba(2,18,45,' + darkness + ')';
     ctx.fillRect(0, 0, w, h);
-    if (light.warm > 0) {
+    if (!section && light.warm > 0) {
       ctx.fillStyle = 'rgba(254,131,50,' + 0.215 * light.warm + ')';
       ctx.fillRect(0, 0, w, h);
     }
     return moving;
   }
-  return { resize, terrain, controls, options, draw, project, uniforms, setWaves, sunlight };
+  return { flat: true, resize, terrain, controls, options, draw, project, uniforms, setWaves, sunlight };
 }

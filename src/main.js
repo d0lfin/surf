@@ -214,7 +214,10 @@ async function start() {
     if (action !== 'cycle' && $('cycle').checked) setCycle(false);
     now = clamp(next, reference.start, reference.end);
     update();
-    if (action === 'rise' || action === 'set') {
+    const solarView = action === 'rise' || action === 'set';
+    if (solarView && world.flat) {
+      preset('wave', false, true);
+    } else if (solarView) {
       activeMode('sun');
       world.options.follow = false;
       const sun = state.light;
