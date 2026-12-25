@@ -26,8 +26,9 @@ export function windLayer(world) {
     }
     const speed = weather.wind,
       from = weather.windFrom;
-    const desc =
-      speed < 0.25
+    const desc = !Number.isFinite(speed)
+      ? 'Нет данных ветра'
+      : speed < 0.25
         ? 'Штиль'
         : !Number.isFinite(from)
           ? 'Ветер · нет направления'

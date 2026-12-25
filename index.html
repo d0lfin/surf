@@ -44,7 +44,11 @@
         <header class="brand">
           <button id="home" title="Показать Ахангаму" aria-label="Показать Ахангаму">
             <img src="./assets/sun.svg" width="50" height="44" alt="" />
-            <span>Ahangama<small>Шри-Ланка</small></span>
+            <span
+              >Ahangama<small
+                >Шри-Ланка<b id="mode" hidden title="Режим 2D · WebGL 2 недоступен"> · 2D</b></small
+              ></span
+            >
           </button>
           <button id="spots" class="glass" aria-controls="spot-list" aria-expanded="false">
             <i data-icon="map-pin"></i>Споты <span id="total"></span><i data-icon="chevron-down"></i>
@@ -203,7 +207,6 @@
           </button>
         </nav>
         <div id="notice" role="status" hidden></div>
-        <div id="mode" hidden>Режим 2D · WebGL 2 недоступен</div>
       </div>
       <button id="restore" class="glass" title="Показать интерфейс (H)" aria-label="Показать интерфейс" hidden>
         <i data-icon="shrink"></i>

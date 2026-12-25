@@ -1,6 +1,7 @@
 // Intake only. Preserve the providers' numbers, time arrays, units and nulls.
 // No blending, time conversion of samples or surf calculations in this script.
 import { readFile, writeFile, mkdir, rename, mkdtemp, rm } from 'node:fs/promises';
+import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -8,6 +9,11 @@ import { localDay } from '../src/dates.js';
 import { queries } from '../src/requests.js';
 import { checkBundle } from '../src/validate.js';
 
+// New Node releases can use the runner's standard proxy configuration
+// without asking the agent to change its command or export secrets.
+if ((process.env.HTTPS_PROXY || process.env.https_proxy) && process.env.NODE_USE_ENV_PROXY !== '0') {
+  http.setGlobalProxyFromEnv?.();
+}
 const dir = fileURLToPath(new URL('../data/', import.meta.url));
 const catalogue = JSON.parse(await readFile(join(dir, 'sources.json'), 'utf8'));
 const start = Date.now();

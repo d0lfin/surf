@@ -5,6 +5,32 @@ export const ISLAND = { x: -39600, z: -205000, range: 624000, pitch: 80 * DEG, y
 const angleDelta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
+export function outsideCoast(v) {
+  return v.x < -4750 || v.x > 6200 || v.z > 2200 || v.z < -2600;
+}
+
+// At an oblique angle the far corners leave the detailed grid before the
+// camera centre does. Pick a continuous island surface ahead of that edge.
+export function islandScale(v, aspect) {
+  if (outsideCoast(v) || v.range > 7000) return true;
+  if (v.range < 1250) return false;
+  const pitch = Math.max(45 * DEG, v.pitch);
+  const c = Math.cos(v.yaw),
+    s = Math.sin(v.yaw);
+  const focal = Math.tan(43 * 0.5 * DEG);
+  for (const a of [-focal, focal]) {
+    const distance = v.range / (Math.sin(pitch) - a * Math.cos(pitch));
+    const forward = a * distance;
+    const span = distance * focal * aspect * Math.sin(pitch);
+    for (const side of [-span, span]) {
+      const x = v.x + side * c + forward * s;
+      const z = v.z + side * s - forward * c;
+      if (x < -6144 || x > 8192 || z < -4608 || z > 3584) return true;
+    }
+  }
+  return false;
+}
+
 export class Viewport {
   constructor(el, events) {
     this.el = el;
@@ -22,11 +48,15 @@ export class Viewport {
     return {
       ...HOME,
       range: clamp(2750 / aspect, 1290, 2620),
+      ...(this.height <= 480 && aspect >= 1.3
+        ? { x: this.width < 650 ? -2580 : -2350, z: this.width < 650 ? 232 : 176, yaw: -17 * DEG }
+        : {}),
       ...(aspect < 1.01 ? { x: -2490, z: 346, pitch: 53 * DEG, yaw: -27 * DEG } : {}),
     };
   }
   island() {
-    const margins = Math.min(this.height * 0.55, this.width <= 800 ? 355 : 295);
+    const shortScreen = this.height <= 620 && this.width >= 540;
+    const margins = Math.min(this.height * 0.68, shortScreen ? 211 : this.width <= 800 ? 360 : 295);
     const fit = (558000 * this.height) / (this.height - margins);
     return { ...ISLAND, range: Math.max(fit, (408000 * this.height) / this.width) };
   }
@@ -83,7 +113,12 @@ export class Viewport {
           z: spot.z,
           range: narrow ? 20 : 16,
           pitch: 11 * DEG,
-          yaw: (spot.side === 'right' ? -1 : 1) * 105 * DEG,
+          // Look diagonally down the shoulder, mirroring the camera for a right.
+          yaw:
+            (spot.from ?? spot.normal ?? 202) * DEG -
+            ROT -
+            Math.PI +
+            (spot.side === 'right' ? -1 : 1) * 114 * DEG,
         };
     }
   }
@@ -110,12 +145,15 @@ export class Viewport {
       const { start, ms, from: f } = this.flight;
       const progress = clamp((now - start) / ms);
       const k = ease(progress);
-      const factor = f.range > t.range ? 1 - (1 - k) ** 2 : k * k;
-      const range = mix(Math.log(f.range), Math.log(t.range), k);
+      const range = Math.exp(mix(Math.log(f.range), Math.log(t.range), k));
+      const ratio = Math.max(f.range / t.range, t.range / f.range);
+      // Travel in proportion to the changing ground footprint on long flights.
+      const factor =
+        ratio > 15 ? (range - f.range) / (t.range - f.range) : f.range > t.range ? 1 - (1 - k) ** 2 : k * k;
       Object.assign(v, {
         x: mix(f.x, t.x, factor),
         z: mix(f.z, t.z, factor),
-        range: Math.exp(range),
+        range,
         yaw: f.yaw + angleDelta(f.yaw, t.yaw) * k,
         pitch: mix(f.pitch, t.pitch, k),
       });

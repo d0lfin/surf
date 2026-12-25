@@ -2,7 +2,9 @@ import { windowFor } from './dates.js';
 import { DEG, ROT, clamp } from './geo.js';
 import { solarPosition, sunTimes } from './sun.js';
 import { prepareSpot, breakAt } from './break.js';
+import { readSnapshot } from './load.js';
 import { makeForecast } from './forecast.js';
+import { outsideCoast } from './scene/camera.js';
 import { createWorld } from './scene/world.js';
 import { $, attachIcons, switchIcon } from './ui/format.js';
 import { timeline, defaultTime } from './ui/timeline.js';
@@ -24,18 +26,12 @@ async function read(path, version = '') {
 }
 
 async function start() {
-  const schedule = read('forecast/index.json').then(async index => {
-    const data = {};
-    await Promise.all(
-      Object.entries(index.sources).map(async ([id, source]) => {
-        data[id] = await read('forecast/' + id + '.json', source.fetchedAt);
-      })
-    );
-    return { index, data };
-  });
-  const [catalogue, rawSpots, local, hills, depth, island, relief, shore, { index, data }] = await Promise.all(
+  const sourceList = read('sources.json');
+  const schedule = Promise.all([sourceList, read('forecast/index.json')]).then(([catalogue, manifest]) =>
+    readSnapshot(catalogue, manifest, read)
+  );
+  const [rawSpots, local, hills, depth, island, relief, shore, catalogue, { index, data }] = await Promise.all(
     [
-      'sources.json',
       'spots.json',
       'map/local.json',
       'map/hills.bin',
@@ -45,7 +41,7 @@ async function start() {
       'map/shore.bin',
     ]
       .map(path => read(path))
-      .concat(schedule)
+      .concat(sourceList, schedule)
   );
   const forecast = makeForecast(catalogue, data);
   const spots = rawSpots.map(spot => prepareSpot(spot, depth));
@@ -83,9 +79,10 @@ async function start() {
       const z = clamp(south, -436000 - distance * 0.1, 21500 + distance * 0.15);
       v.x = Math.cos(ROT) * x + Math.sin(ROT) * z;
       v.z = -Math.sin(ROT) * x + Math.cos(ROT) * z;
+      if (outsideCoast(v)) v.range = Math.max(v.range, 4600);
     },
     minRange(v) {
-      if (v.x < -4750 || v.x > 6200 || v.z > 2200 || v.z < -2600) return 4600;
+      if (outsideCoast(v)) return 4600;
       const height = world.terrain.height(v.x, v.z);
       return height > 0 ? Math.max(33, height * 4.5) : 7;
     },
@@ -109,7 +106,7 @@ async function start() {
   const controls = world.controls;
   const help = guide(catalogue, index);
   const timelineView = timeline(index, setTime);
-  const info = panel(index, () => help.open('sources'));
+  const info = panel(index, () => help.open('sources'), forecast, setTime);
   const buttons = Array.from(document.querySelectorAll('[data-view]'));
   const labels = markers(world, spots, choose, () => {
     id = 0;
@@ -201,6 +198,7 @@ async function start() {
       spot = spots[id];
     const light = solarPosition(now, spot.lat, spot.lon);
     const solar = sunTimes(now, spot.lat, spot.lon);
+    light.visible = now >= solar.sunrise && now <= solar.sunset;
     state = { time: now, weather, raw, waves, wave, spot, id, light, solar };
     world.setWaves(wave, weather, waves);
     world.sunlight(light, weather);
@@ -208,7 +206,7 @@ async function start() {
     info.update(state);
     selector.update(state);
     labels.update(state);
-    document.body.dataset.daylight = light.altitude > -0.833 ? 'day' : 'night';
+    document.body.dataset.daylight = light.visible ? 'day' : 'night';
     redraw();
   }
   function setTime(next, action) {
@@ -365,7 +363,7 @@ async function start() {
   });
   window.addEventListener('resize', () => {
     world.resize(innerWidth, innerHeight);
-    if (mode === 'island' || mode === 'map') controls.jump(controls.preset(mode, state.wave, world.terrain));
+    if (mode !== 'free' && mode !== 'sun') controls.jump(controls.preset(mode, state.wave, world.terrain));
     redraw();
   });
   window.addEventListener('hashchange', () => {

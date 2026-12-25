@@ -135,7 +135,7 @@ export function nationalMap(assets, u) {
       grid +
       `
       uniform vec2 approach;
-      uniform float wavePeriod;
+      uniform float cycles;
       void main(){
         vec2 p=vWorld.xz;
         float n=texture2D(noiseMap,p*.0000021).r;
@@ -147,7 +147,7 @@ export function nationalMap(assets, u) {
         vec3 ocean=mix(vec3(.013,.146,.271),vec3(.014,.381,.525),.42*n+.17*f+.07*detail);
         ocean=mix(ocean,vec3(.026,.648,.666),sat(d*(.66+.48*n)));
         ocean+=.013*smoothstep(.52,.98,detail);
-        float sets=.5+.5*cos(dot(approach,p)*.00084+n*17.+time*TAU/wavePeriod);
+        float sets=.5+.5*cos(dot(approach,p)*.00084+n*17.+cycles*TAU);
         ocean+=vec3(.015,.041,.054)*pow(sets,6.)*smoothstep(.2,.8,f);
         float near=.78*texture2D(mask,vUV+vec2(.0008,.0006)).g+.22*detail;
         ocean+=vec3(.41,.44,.38)*smoothstep(.74,.97,inside*max(d,near));

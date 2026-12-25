@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three/three.module.min.js';
 import { RIDER_HEIGHT } from '../break.js';
 import { clamp, smooth } from '../geo.js';
-import { axisFor, localSurface, crestBend } from './ocean.js';
+import { axisFor, localSurface, crestBend, waveCycle } from './ocean.js';
 import { randomSeed } from './common.js';
 import { paintedMaterial } from './light.js';
 import { prefab } from './prefabs.js';
@@ -253,7 +253,8 @@ export function lineUp(uniforms) {
       mesh.visible = i < count;
       if (!mesh.visible) return;
       const [u, h] = positions[i];
-      const x = u * scale - 0.55 * Math.sin(0.53 * t + i),
+      // Keep the take-off corridor free on both left and right breaks.
+      const x = -side * (u * scale - 0.55 * Math.sin(0.53 * t + i)),
         z = h * scale + 0.57 * Math.cos(0.62 * t + i);
       const y = localSurface(w, x, z, t);
       mesh.position.set(w.x + x * n.z + z * n.x, y + 0.028, w.z - x * n.x + z * n.z);
@@ -266,7 +267,7 @@ export function lineUp(uniforms) {
     });
   }
   function update(w, t, range, enabled, terrain) {
-    const active = enabled && w?.surfers > 0 && uniforms.sun.value.y >= Math.sin((-0.833 * Math.PI) / 180);
+    const active = enabled && w?.surfers > 0;
     root.visible = active && range < 470;
     uniforms.trail.value.w = 0;
     handover.fade = 0;
@@ -278,7 +279,7 @@ export function lineUp(uniforms) {
     sunLight.intensity = uniforms.day.value * 2.5;
     sunLight.position.copy(uniforms.sun.value).multiplyScalar(15);
     const n = axisFor(w.from);
-    const cycle = t / w.period;
+    const cycle = waveCycle(w, t);
     const k = Math.floor(cycle),
       f = cycle - k;
     // Hand over to the next swell in a short dissolve. Both cameras

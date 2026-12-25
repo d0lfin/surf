@@ -61,7 +61,7 @@ export function checkHourly(id, data, { start, end }, required, fields = require
   return times.map((t, i) => [t, required.every(field => Number.isFinite(values[field][i]))]);
 }
 
-export function checkBundle(catalogue, index, payloads) {
+export function sourcePlan(catalogue, index) {
   assert(index.version === 1 && /^\d{4}-\d{2}-\d{2}$/.test(index.day), 'Wrong index format');
   const fetched = Date.parse(index.fetchedAt);
   const start = Date.parse(index.startedAt ?? index.fetchedAt);
@@ -71,6 +71,64 @@ export function checkBundle(catalogue, index, payloads) {
   );
   const range = windowFor(index.day);
   const expected = new Map(queries(catalogue, index.day, start).map(job => [job.id, job.url]));
+  return { range, expected, start, fetched };
+}
+
+// Validate each feed the same way in the browser and in the collector. Only
+// the collector mandates two independent models per field before publication.
+export function checkSource(catalogue, index, plan, id, data) {
+  const { start, fetched, expected, range } = plan;
+  const source = index.sources?.[id];
+  assert(source && expected.has(id) && data, 'Unexpected or missing payload ' + id);
+  const ts = Date.parse(source.fetchedAt);
+  assert(
+    ts <= fetched && (!index.startedAt || ts >= start) && source.url === expected.get(id),
+    'Source metadata invalid for ' + id
+  );
+  if (id === 'gdacs') {
+    assert(
+      data.type === 'FeatureCollection' &&
+        Array.isArray(data.features) &&
+        data.features.every(f => f?.properties && Array.isArray(f.geometry?.coordinates)),
+      'Invalid GDACS feed'
+    );
+    return;
+  }
+  if (id === 'metno') {
+    const { timeseries, meta } = data.properties ?? {};
+    const [lon, lat] = data.geometry?.coordinates ?? [];
+    const site = catalogue.locations.land;
+    assert(
+      Math.abs(lat - site.latitude) < 0.02 &&
+        Math.abs(lon - site.longitude) < 0.02 &&
+        meta?.units?.wind_speed === 'm/s' &&
+        meta.units.wind_from_direction === 'degrees' &&
+        timeseries?.length > 0 &&
+        timeseries.every(row => Number.isFinite(Date.parse(row.time)) && row.data?.instant?.details),
+      'Invalid MET Norway data'
+    );
+    return;
+  }
+  const kind = id === 'ocean' ? 'ocean' : id.endsWith('-weather') ? 'weather' : 'waves';
+  const loc = catalogue.locations[kind === 'weather' ? 'land' : 'sea'];
+  assert(
+    Number.isFinite(data.latitude) &&
+      Number.isFinite(data.longitude) &&
+      Math.abs(data.latitude - loc.latitude) < 0.55 &&
+      Math.abs(data.longitude - loc.longitude) < 0.55,
+    'Unexpected model grid point for ' + id
+  );
+  const required = {
+    waves: ['wave_height', 'wave_period', 'wave_direction'],
+    weather: ['wind_speed_10m', 'wind_direction_10m'],
+    ocean: ['sea_level_height_msl', 'sea_surface_temperature'],
+  };
+  return checkHourly(id, data, range, required[kind], catalogue.fields[kind]);
+}
+
+export function checkBundle(catalogue, index, payloads) {
+  const plan = sourcePlan(catalogue, index);
+  const { range, expected } = plan;
   assert(
     Array.isArray(index.unavailable) &&
       new Set(index.unavailable).size === index.unavailable.length &&
@@ -80,30 +138,15 @@ export function checkBundle(catalogue, index, payloads) {
   for (const id of expected.keys()) {
     assert(index.sources[id] || index.unavailable.includes(id), 'Unaccounted source ' + id);
   }
-  for (const [id, source] of Object.entries(index.sources)) {
-    assert(expected.has(id) && payloads[id], 'Unexpected or missing payload ' + id);
-    const ts = Date.parse(source.fetchedAt);
-    assert(
-      ts <= fetched && (!index.startedAt || ts >= start) && source.url === expected.get(id),
-      'Source metadata invalid for ' + id
-    );
-    if (id === 'metno' || id === 'gdacs') continue;
-    const loc = catalogue.locations[id.endsWith('-weather') ? 'land' : 'sea'];
-    const d = payloads[id];
-    assert(
-      Math.abs(d.latitude - loc.latitude) < 0.55 && Math.abs(d.longitude - loc.longitude) < 0.55,
-      'Unexpected model grid point for ' + id
-    );
+  const samples = new Map();
+  for (const id of Object.keys(index.sources)) {
+    samples.set(id, checkSource(catalogue, index, plan, id, payloads[id]));
   }
-  for (const [kind, fields] of Object.entries({
-    waves: ['wave_height', 'wave_period', 'wave_direction'],
-    weather: ['wind_speed_10m', 'wind_direction_10m'],
-  })) {
+  for (const kind of ['waves', 'weather']) {
     const counts = new Map();
     for (const model of catalogue.models) {
-      const id = model.id + '-' + kind;
-      if (!index.sources[id]) continue;
-      const hours = checkHourly(id, payloads[id], range, fields, catalogue.fields[kind]);
+      const hours = samples.get(model.id + '-' + kind);
+      if (!hours) continue;
       for (const [i, [time, ok]] of hours.entries()) {
         if (!ok) continue;
         counts.set(time, (counts.get(time) || 0) + 1);
@@ -115,27 +158,4 @@ export function checkBundle(catalogue, index, payloads) {
       assert((counts.get(t) || 0) >= 2, kind + ': less than two models at ' + new Date(t).toISOString());
     }
   }
-  if (index.sources.ocean)
-    checkHourly(
-      'ocean',
-      payloads.ocean,
-      range,
-      ['sea_level_height_msl', 'sea_surface_temperature'],
-      catalogue.fields.ocean
-    );
-  if (index.sources.metno) {
-    const { timeseries, meta } = payloads.metno.properties ?? {};
-    assert(
-      meta?.units?.wind_speed === 'm/s' &&
-        meta.units.wind_from_direction === 'degrees' &&
-        timeseries?.length > 0 &&
-        timeseries.every(row => Number.isFinite(Date.parse(row.time)) && row.data?.instant?.details),
-      'Invalid MET Norway data'
-    );
-  }
-  if (index.sources.gdacs)
-    assert(
-      payloads.gdacs.type === 'FeatureCollection' && Array.isArray(payloads.gdacs.features),
-      'Invalid GDACS feed'
-    );
 }

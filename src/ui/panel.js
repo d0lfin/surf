@@ -1,3 +1,4 @@
+import { comparison, bindComparison } from './comparison.js';
 import { BOTTOMS, SIDES } from '../break.js';
 import { compass } from '../geo.js';
 import { localTime, shortDate } from '../dates.js';
@@ -55,7 +56,7 @@ function table(raw, index) {
   const sampleTime = raw.rows.find(r => r.sea || r.air);
   const stamp = sampleTime?.sea?.time ?? sampleTime?.air?.time;
   const wind = (v, angle) =>
-    Number.isFinite(v) ? num(v) + (Number.isFinite(angle) ? ' ' + compass(angle) : '') : '—';
+    Number.isFinite(v) ? num(v, 2) + (Number.isFinite(angle) ? ' ' + compass(angle) : '') : '—';
   let markup =
     '<h3>Данные источников<small>' +
     (stamp ? shortDate(stamp) + ' · ' + localTime(stamp) : '') +
@@ -64,7 +65,7 @@ function table(raw, index) {
   for (const { id, name, air, sea, label, url } of raw.rows) {
     markup +=
       '<tr><td>' +
-      link(index.sources[id + '-waves']?.url ?? url, name, label + ' · Запрос волн в Open-Meteo') +
+      link(index.sources[id + '-waves']?.url ?? index.sources[id + '-weather']?.url ?? url, name, label) +
       '</td><td title="Откуда приходит волна · ' +
       bearing(sea?.wave_direction) +
       '">' +
@@ -122,7 +123,7 @@ function dataFiles(raw, index) {
   );
 }
 
-export function panel(index, onSources) {
+export function panel(index, onSources, forecast, setTime) {
   const body = $('panel-body'),
     panel = $('spot-panel');
   const mobile = matchMedia('(max-width:800px)');
@@ -151,9 +152,9 @@ export function panel(index, onSources) {
       .map(([name, value]) => '<span>' + icon(name) + value + '</span>')
       .join('');
     if (panel.hidden) return;
-    const night = light.altitude < -0.833;
+    const night = !light.visible;
     const alerts = [];
-    if (w.stormModels) alerts.push('Грозу прогнозируют ' + w.stormModels + ' из ' + w.codeCount + ' моделей.');
+    if (w.stormModels) alerts.push('Прогноз грозы · ' + w.stormModels + ' из ' + w.codeCount + ' моделей.');
     if (index.unavailable.length)
       alerts.push('Нет данных от части источников. ' + index.unavailable.map(html).join(', ') + '.');
     if (w.storms.length) alerts.push('GDACS сообщает о циклоне в регионе. Проверьте местные предупреждения.');
@@ -180,11 +181,19 @@ export function panel(index, onSources) {
       '<p class="note">' +
       html(spot.note) +
       '</p>' +
+      comparison(index.day, time, spot, forecast) +
       text('Координаты', spot.lat.toFixed(5) + '° N · ' + spot.lon.toFixed(5) + '° E') +
       text('Волна идёт на', directionIcon(b.toward) + bearing(b.toward)) +
       text('Ветер · ' + b.windType.toLowerCase(), bearing(w.windFrom)) +
       text('Вода / воздух', units(w.waterTemp, '°C', 0) + ' / ' + units(w.temperature, '°C', 0)) +
-      text('Восход / закат', localTime(sr.sunrise) + ' / ' + localTime(sr.sunset)) +
+      text(
+        'Восход / закат',
+        '<button class="solar-link" id="panel-rise" aria-label="Показать восход">' +
+          localTime(sr.sunrise) +
+          '</button> / <button class="solar-link" id="panel-set" aria-label="Показать закат">' +
+          localTime(sr.sunset) +
+          '</button>'
+      ) +
       '<details><summary>Параметры модели</summary>' +
       text('Частота волн', units(b.frequency, 'Гц', 3)) +
       text('Длина у пика', units(b.length, 'м')) +
@@ -195,7 +204,7 @@ export function panel(index, onSources) {
       text('Уровень моря от MSL', units(w.level, 'м', 2)) +
       text('Макс. порыв', units(w.gust, 'м/с')) +
       text('Разброс моделей Hs', units(w.spread, 'м', 2)) +
-      '<p>Высота прибоя рассчитана от подошвы до гребня. Рост сёрфера в полный рост 1,75 м. Число людей в сцене условное.</p></details>' +
+      '<p>Высота прибоя рассчитана от подошвы до гребня. Рост выпрямившегося сёрфера — 1,75 м. Число людей в сцене условное.</p></details>' +
       dataFiles(raw, index) +
       '<button class="text-link" id="source-guide">О расчёте и источниках</button>' +
       '<p class="meta">Сбор данных · ' +
@@ -205,7 +214,16 @@ export function panel(index, onSources) {
       '<br>Оценка для просмотра. Проверяйте условия на месте.</p>';
     Array.from(body.querySelectorAll('details')).forEach((el, i) => (el.open = !!expanded[i]));
     body.scrollTop = scroll;
+    bindComparison(body, setTime);
     $('source-guide').onclick = onSources;
+    $('panel-rise').onclick = () => {
+      setTime(sr.sunrise, 'rise');
+      compact(true);
+    };
+    $('panel-set').onclick = () => {
+      setTime(sr.sunset, 'set');
+      compact(true);
+    };
   }
   return { update, setOpen };
 }

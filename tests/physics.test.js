@@ -155,3 +155,15 @@ test('the standing rider rig measures 1.75 m from the sole to the head', async (
   assert.ok(Math.abs(standing - 1.75) < 1e-10);
   assert.equal(standing, RIDER_HEIGHT);
 });
+
+test('forecast changes preserve phase after a long playback session', async () => {
+  const { waveCycle, preservePhase } = await import('../src/scene/ocean.js');
+  const first = { period: 8.7 },
+    next = { period: 11.2 };
+  for (const t of [0.7, 124.4, 1842.1, 49000]) {
+    const adjusted = preservePhase(first, next, t);
+    near(waveCycle(adjusted, t), waveCycle(first, t), 1e-8);
+    near(waveCycle(adjusted, t + next.period) - waveCycle(adjusted, t), 1, 1e-8);
+    assert.deepEqual(next, { period: 11.2 });
+  }
+});

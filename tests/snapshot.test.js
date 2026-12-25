@@ -147,3 +147,97 @@ test('coverage checks reject disjoint sources on neighbouring hours', () => {
   });
   assert.throws(() => checkBundle(catalogue, index, adjacent), /less than two models/);
 });
+
+test('the 11-day comparison keeps the clock and agrees with the active spot', async () => {
+  const { compareDays } = await import('../src/ui/comparison.js');
+  const { localTime, localDay } = await import('../src/dates.js');
+  for (const t of [start, start + 6 * HOUR + 15 * 60000, start + 222.5 * HOUR, end]) {
+    const values = compareDays(index.day, t, spots[0], forecast);
+    assert.equal(values.length, 11);
+    assert.equal(values.find(v => v.at === t).height, breakAt(spots[0], forecast.at(t)).height);
+    assert.ok(values.every(v => v.at >= start && v.at <= end && localTime(v.at) === localTime(t)));
+    assert.equal(new Set(values.map(v => localDay(v.at))).size, 11);
+  }
+});
+
+test('a missing or invalid file degrades the browser view without editing source data', async () => {
+  const { readSnapshot } = await import('../src/load.js');
+  const removed = index.sources['ecmwf-waves']
+    ? 'ecmwf-waves'
+    : Object.keys(data).find(key => key.endsWith('-waves'));
+  const load = async path => {
+    const id = path.slice(9, -5);
+    if (id === removed) throw Error('Network error at a single file');
+    if (!data[id]) throw Error(id);
+    return data[id];
+  };
+  const partial = await readSnapshot(catalogue, index, load);
+  assert.ok(partial.index.unavailable.includes(removed));
+  assert.ok(!partial.data[removed]);
+  assert.ok(index.sources[removed]);
+  const forecast = makeForecast(catalogue, partial.data);
+  assert.ok(forecast.at(start).waveCount >= 1);
+  assert.ok(!forecast.rawAt(start).rows.find(r => r.id === removed.split('-')[0]).sea);
+  const windOnly = await readSnapshot(catalogue, index, path => {
+    if (path.endsWith('-waves.json')) throw Error('Marine rows unavailable');
+    return load(path);
+  });
+  const w = makeForecast(catalogue, windOnly.data).at(start);
+  assert.equal(w.waveCount, 0);
+  assert.equal(breakAt(spots[0], w).windOnly, true);
+  await assert.rejects(
+    readSnapshot(catalogue, index, async () => {
+      throw Error('Offline');
+    }),
+    /загрузить ряды/
+  );
+});
+
+test('the first view fits the local coastline, and long flights never outrun the island surface', async () => {
+  const { islandScale } = await import('../src/scene/camera.js');
+  const { DEG, ROT } = await import('../src/geo.js');
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+    [1280, 720],
+    [844, 390],
+  ]) {
+    const camera = Object.assign(Object.create(Viewport.prototype), { width, height });
+    const close = camera.home();
+    const far = camera.island();
+    assert.equal(islandScale(close, width / height), false, width + 'x' + height);
+    assert.equal(islandScale(far, width / height), true);
+    camera.view = { ...far };
+    camera.target = close;
+    camera.flight = { from: far, start: 0, ms: 1000 };
+    let previous = far.range + 1;
+    for (let i = 0; i <= 1000; i += 10) {
+      camera.step(i);
+      const { x, z, range } = camera.view;
+      assert.ok(range <= previous + 1e-8);
+      // The target stays inside the narrowing view during a zoom across scales.
+      assert.ok(Math.hypot(x - close.x, z - close.z) < range * 0.4);
+      previous = range;
+    }
+    assert.ok(Math.abs(camera.view.z - close.z) < 1e-7);
+    const heading = 213;
+    const wave = { x: spots[0].x, z: spots[0].z, from: heading };
+    const left = camera.preset('wave', { ...wave, side: 'left' }, terrain);
+    const right = camera.preset('wave', { ...wave, side: 'right' }, terrain);
+    assert.ok(Math.abs((left.yaw + right.yaw) / 2 - (heading * DEG - ROT - Math.PI)) < 1e-7);
+  }
+  assert.equal(
+    islandScale({ ...Viewport.prototype.home.call({ width: 1440, height: 900 }), range: 6000 }, 1.6),
+    true
+  );
+});
+
+test('browser and collector both ignore a response from the wrong region', async () => {
+  const { readSnapshot } = await import('../src/load.js');
+  const id = Object.keys(data).find(key => key.endsWith('-weather'));
+  const otherRegion = { ...data, [id]: { ...data[id], latitude: 51, longitude: 10 } };
+  const partial = await readSnapshot(catalogue, index, async path => otherRegion[path.slice(9, -5)]);
+  assert.ok(partial.index.unavailable.includes(id));
+  assert.equal(partial.data[id], undefined);
+  assert.throws(() => checkBundle(catalogue, index, otherRegion), /Unexpected model grid point/);
+});

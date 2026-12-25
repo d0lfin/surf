@@ -5,10 +5,10 @@ import { groundData, makeGround } from './ground.js';
 import { shoreCache, dissolve } from './cache.js';
 import { makeSunMap } from './light.js';
 import { landscape } from './landscape.js';
-import { ocean } from './ocean.js';
+import { ocean, preservePhase, waveCycle } from './ocean.js';
 import { nationalMap } from './island.js';
 import { lineUp } from './surfers.js';
-import { Viewport } from './camera.js';
+import { Viewport, islandScale } from './camera.js';
 
 const vec = (r = 1, g = 1, b = 1) => new T.Vector3(r, g, b);
 
@@ -47,9 +47,10 @@ export function createWorld(canvas, assets, events) {
   const sea = ocean(u, low);
   const riders = lineUp(u);
   const options = { surfers: true, panel: false, follow: true };
-  let current;
+  let current,
+    lastTime = 0;
   function setWaves(w, weather, stations) {
-    current = w;
+    current = preservePhase(current, w, lastTime);
     sea.setWaves(w, weather, stations, terrain);
   }
   const terrain = groundData(assets.local, assets.hills, assets.depth, assets.shore);
@@ -90,7 +91,9 @@ export function createWorld(canvas, assets, events) {
     renderer.setSize(w, h, false);
     u.px.value = (ratio * height) / (2 * Math.tan(43 * 0.5 * DEG));
   }
+  let daylit = true;
   function sunlight(s, weather) {
+    daylit = s.visible;
     cache.refresh();
     u.cloud.value = (weather.cloud ?? 25) / 100;
     const h = s.altitude * DEG,
@@ -134,7 +137,7 @@ export function createWorld(canvas, assets, events) {
       const ratio = moving ? Math.min(0.6, Math.sqrt(198000 / width / height)) : fullRatio;
       if (Math.abs(renderer.getPixelRatio() - ratio) > 0.001) renderer.setPixelRatio(ratio);
     }
-    const national = d > 7400 || v.x < -4750 || v.x > 6200 || v.z > 2200 || v.z < -2600;
+    const national = islandScale(v, controls.width / controls.height);
     u.island.value = Number(national);
     if (national && !country) {
       country = nationalMap(assets, u);
@@ -142,16 +145,21 @@ export function createWorld(canvas, assets, events) {
     }
     if (country) country.visible = national;
     ground.root.visible = sea.mesh.visible = buildings.root.visible = !national;
+    lastTime = t;
     u.time.value = t;
+    u.cycles.value = waveCycle(current, t);
     u.range.value = d;
     u.spotDetail.value = 1 - smooth(135, 365, d);
     const cs = Math.cos(v.yaw),
       sn = Math.sin(v.yaw);
-    const tracking = riders.update(current, t, d, options.surfers && !national, terrain);
+    const tracking = riders.update(current, t, d, options.surfers && daylit && !national, terrain);
     const close = 1 - smooth(36, 136, d);
     const follow = options.follow && riders.root.visible && close > 0;
     const horiz = d * Math.cos(v.pitch);
-    const pan = options.panel && width > 800 ? (Math.min(177, width * 0.2) * d * 0.786) / height : 0;
+    const pan =
+      options.panel && (width > 800 || (width >= 540 && height <= 620))
+        ? (Math.min(177, width * 0.2) * d * 0.786) / height
+        : 0;
     function frame(offset) {
       target.set(v.x, 0, v.z);
       if (follow) target.addScaledVector(offset, close);

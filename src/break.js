@@ -88,8 +88,15 @@ export function breakAt(spot, weather) {
     windLoss *
     Math.sqrt(power) *
     clamp(1 - relativeLevel * (0.1 + profile.steep * 0.09), 0.78, 1.19);
-  const windType =
-    air < 0.8 ? 'Штиль' : onshore < -air * 0.5 ? 'От берега' : onshore > air * 0.5 ? 'К берегу' : 'Боковой';
+  const windType = !Number.isFinite(weather.wind)
+    ? 'Нет данных'
+    : air < 0.8
+      ? 'Штиль'
+      : onshore < -air * 0.5
+        ? 'От берега'
+        : onshore > air * 0.5
+          ? 'К берегу'
+          : 'Боковой';
   const base = {
     id: spot.id,
     windOnly,
@@ -139,7 +146,12 @@ export function breakAt(spot, weather) {
   const from = wrap(normal + w.angle / DEG),
     heading = from * DEG - ROT;
   const shift = clamp((depth - 1.55 - relativeLevel) / grade, -26, 45);
-  const tooRough = air > 13 || weather.gust > 21 || weather.stormModels >= 2 || w.height > 3.8;
+  const tooRough =
+    !Number.isFinite(weather.wind) ||
+    air > 13 ||
+    weather.gust > 21 ||
+    weather.stormModels >= 2 ||
+    w.height > 3.8;
   return {
     ...base,
     from,

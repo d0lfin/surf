@@ -98,7 +98,7 @@ export function timeline(index, onTime) {
     $('next').disabled = time > end - DAY;
     switchIcon(
       $('weather-icon'),
-      $('cycle').checked ? 'clock-3' : weatherSymbol(weather.weather, light.altitude > -0.833)
+      $('cycle').checked ? 'clock-3' : weatherSymbol(weather.weather, light.visible)
     );
     $('time').textContent = localTime(time);
     $('date-label').textContent = shortDate(time);
@@ -106,12 +106,23 @@ export function timeline(index, onTime) {
     const near = floorSlot(Date.now());
     $('now').classList.toggle('current', near === time);
     $('now').disabled = near < start || near > end;
-    $('stale').hidden = localDay(Date.now()) === index.day;
-    $('stale').textContent =
-      'Снимок от ' + shortDate(midnight(index.day), { day: 'numeric', month: 'long', year: 'numeric' });
-    hour.value = Math.round((time - base) / step);
+    const messages = [];
+    if (localDay(Date.now()) !== index.day)
+      messages.push(
+        'Снимок от ' + shortDate(midnight(index.day), { day: 'numeric', month: 'long', year: 'numeric' })
+      );
+    if (!weather.waveCount) messages.push('Только ветровая волна');
+    else if (!weather.windCount) messages.push('Нет данных ветра');
+    else if (index.unavailable.length) messages.push('Неполные данные');
+    $('stale').hidden = messages.length === 0;
+    $('stale').textContent = messages.join(' · ');
+    // The full rail represents 24 hours. The last selectable half hour is
+    // 23:30, and solar events may fall between two selectable positions.
+    const slot = clamp(Math.round((time - base) / step), 0, 47);
+    hour.value = slot;
     hour.setAttribute('aria-valuetext', localTime(time) + ' · Шри-Ланка');
-    const pct = t => ((t - base) / (47 * step)) * 100 + '%';
+    const pct = t => ((t - base) / DAY) * 100 + '%';
+    hour.style.setProperty('--offset', pct(time - slot * step));
     $('hour-track').style.setProperty('--start', pct(solar.sunrise));
     $('hour-track').style.setProperty('--end', pct(solar.sunset));
     for (const [id, ms, name] of [

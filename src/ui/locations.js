@@ -130,7 +130,8 @@ export function markers(world, spots, select, home) {
     if (!force && previous === key) return;
     previous = key;
     const small = w <= 800;
-    const national = world.uniforms.island.value > 0.5;
+    const national =
+      world.uniforms.island.value > 0.5 && (d > 10500 || Math.abs(v.x) > 7700 || Math.abs(v.z) > 4200);
     const hidden = !display || d < 107;
     const obstacles = [];
     if (!hidden)
@@ -146,7 +147,6 @@ export function markers(world, spots, select, home) {
         'home',
         'stale',
         'wind-key',
-        'mode',
       ]) {
         const el = $(id);
         if (el.hidden) continue;
@@ -156,9 +156,13 @@ export function markers(world, spots, select, home) {
     function label(el, at, width, stem = 0) {
       const xy = world.project(at.x, at.z, at.elev ?? 0);
       const town = el.classList.contains('town');
-      let x = Math.round(xy.x),
-        y = Math.round(xy.y) - (town ? 6 : 5);
-      const high = town ? 17 : stem + (small ? 54 : 62);
+      // A vertical badge can hit the camera selector below the south coast
+      // on short screens. Keep its dot anchored and draw the label to the west.
+      const sideways = el === country && h < 620;
+      if (el === country) el.classList.toggle('sideways', sideways);
+      const high = sideways ? 34 : town ? 17 : stem + (small ? 54 : 62);
+      const x = Math.round(xy.x) - (sideways ? width / 2 - 5 : 0);
+      const y = Math.round(xy.y) - (sideways ? high / 2 : town ? 6 : 5);
       const left = x - width * 0.5,
         right = x + width * 0.5;
       if (
@@ -198,7 +202,7 @@ export function markers(world, spots, select, home) {
         continue;
       }
       const width = Math.max(small ? 88 : 106, spots[i].name.length * (small ? 7.25 : 8.7) + 18);
-      const stem = d > 3900 ? 19 : (i === current ? 47 : 34) + (i % 3) * 5;
+      const stem = d > 3900 || h <= 480 ? 19 : (i === current ? 47 : 34) + (i % 3) * 5;
       label(el, spots[i], width, stem);
     }
   }

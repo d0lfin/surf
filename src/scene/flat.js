@@ -1,4 +1,4 @@
-import { Viewport } from './camera.js';
+import { Viewport, islandScale } from './camera.js';
 import { project as toMap, DEG, clamp } from '../geo.js';
 import { groundData } from './ground.js';
 import { RIDER_HEIGHT } from '../break.js';
@@ -94,7 +94,7 @@ export function flatWorld(canvas, assets, events) {
   }
   function profile(t) {
     const wave = current;
-    const panelSpace = options.panel && w > 800 ? Math.min(342, w * 0.34) : 0;
+    const panelSpace = options.panel && (w > 800 || (w >= 540 && h <= 620)) ? Math.min(342, w * 0.34) : 0;
     const center = (w - panelSpace) * 0.5,
       j = wave.period > 0 ? t / wave.period : 0;
     const ppu = Math.min(h * 0.147, (w - panelSpace) * 0.14);
@@ -132,7 +132,7 @@ export function flatWorld(canvas, assets, events) {
     ctx.strokeStyle = 'white';
     ctx.lineWidth = ppu * 0.057;
     ctx.stroke();
-    if (options.surfers && wave.surfers && light.altitude > -0.833) {
+    if (options.surfers && wave.surfers && light.visible) {
       const fx = cx - ppu * 0.43,
         fy = crest(fx);
       ctx.save();
@@ -164,7 +164,7 @@ export function flatWorld(canvas, assets, events) {
   function draw(ms, t) {
     const moving = controls.step(ms);
     const v = controls.view;
-    const national = v.range > 7400 || v.x < -4750 || v.x > 6200 || v.z > 2200 || v.z < -2600;
+    const national = islandScale(v, controls.width / controls.height);
     uniforms.island.value = Number(national);
     scale = h / (v.range * 0.788);
     c = Math.cos(v.yaw);

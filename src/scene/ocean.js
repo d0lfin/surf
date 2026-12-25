@@ -21,15 +21,24 @@ export function shape(cycle, steep) {
   const lip = 0.47 + steep * 0.49;
   return u * (1 - lip) + u ** (4 + 10 * steep) * lip - (0.37 - 0.24 * steep);
 }
+// Keep a crest under the same board when changing the forecast period.
+// The offset is measured in cycles. Animation time itself stays monotonic.
+export function waveCycle(w, t) {
+  return t / (w.period || 8) + (w.phaseOffset ?? 0);
+}
+export function preservePhase(previous, w, t) {
+  const phaseOffset = previous ? waveCycle(previous, t) - t / (w.period || 8) : 0;
+  return { ...w, phaseOffset };
+}
 export function localSurface(w, x, z, t) {
   if (!(w.period > 0 && w.length > 0)) return 0;
-  const phase = z / w.length + t / w.period + crestBend(x);
+  const phase = z / w.length + waveCycle(w, t) + crestBend(x);
   return w.height * shape(phase, w.steep) + Math.sin(z * 1.72 + x * 0.72 + t * 2.7) * w.chop * 0.046;
 }
 
 const waveGL = /* glsl */ `
 uniform vec2 focus, offshore, approach, windVec;
-uniform float height, wavePeriod,wavelength,deepLength,steep,chop,side,spotDetail,showReef;
+uniform float height, cycles,wavelength,deepLength,steep,chop,side,spotDetail,showReef;
 uniform vec4 trail;
 uniform sampler2D breakers;
 uniform float windSpeed;
@@ -65,7 +74,7 @@ void main(){
   float dep=texture2D(depthMap,demUV(p)).r*25.5;
   float mask=texture2D(noiseMap,p*.00104).r;
   float variation=texture2D(noiseMap,p*.00039).r;
-  float speed=time/wavePeriod;
+  float speed=cycles;
   float waveBase=dot(p,normalize(mix(approach,offshore,.61)))/deepLength;
   // Integrate an inverse wavelength which grows in shallow water.
   float refraction=(1./wavelength-1./deepLength)*116.*(1.-exp(-max(0.,d)/116.));
@@ -77,7 +86,11 @@ void main(){
   // uses whitewater/colour instead of scaling up the surfers.
   float tight=spotDetail*(1.-smoothstep(82.,158.,length(q)));
   float nearPhase=q.y/wavelength + speed + bend(q.x);
-  float detail=height*profile(nearPhase)+sin(q.y*1.72+q.x*.72+time*2.7)*chop*.046;
+  // Distant white caps are subpixel. Soften their shape before the
+  // projected grid becomes too coarse to resolve a near-breaking lip.
+  float farSea=smoothstep(max(36.,range*1.48),max(83.,range*2.91),travel);
+  float nearProfile=mix(profile(nearPhase),.34*cos(nearPhase*TAU),farSea);
+  float detail=height*nearProfile+sin(q.y*1.72+q.x*.72+time*2.7)*chop*.046;
   float waterline=(.121*sin(.42*p.x+speed*TAU)+.108*cos(.163*p.x+time)+.07*sin(p.y+time));
   float atten=1.-smoothstep(max(range*1.5,84.),max(range*3.4,212.),travel);
   float elevation=mix(swell*height,detail,tight)*atten*smoothstep(0.,9.,d)+waterline*(1.-smoothstep(0.,9.,d));
@@ -100,15 +113,15 @@ void main(){
   eye/=dist;
   float d=distanceToLand(p);
   if(d< -4.)discard;
-  float fTime=time/wavePeriod;
+  float fTime=cycles;
   float deltaT=.00047*time;
   vec2 texMove=offshore*deltaT;
   vec4 big=texture2D(noiseMap,p*.00052+vec2(.22,.74));
   vec4 mid=texture2D(noiseMap,p*.00177+texMove*.37);
   vec4 fine=texture2D(noiseMap,vec2(p.x,p.y*1.23)*.0076+texMove*.81);
   float detail=1.-smoothstep(44.,380.,dist);
-  vec4 small=texture2D(noiseMap,p*.038-offshore*deltaT*2.3+windVec*time*.002);
-  vec4 fleck=texture2D(noiseMap,p*.135+offshore*deltaT*3.1+windVec*time*.003);
+  vec4 small=texture2D(noiseMap,p*.038-offshore*deltaT*2.3+windVec*time*(.0011+.0005*windSpeed));
+  vec4 fleck=texture2D(noiseMap,p*.135+offshore*deltaT*3.1+windVec*time*(.0017+.0007*windSpeed));
   float noise=.53*mid.r+.31*fine.r+.16*big.a;
   float fractal=mix(.47*fine.r+.53*mid.a,.4*small.r+.35*fleck.r+.25*fine.a,detail);
 
@@ -273,16 +286,18 @@ export function ocean(uniforms, low) {
   const breaks = new T.DataTexture(profile, 1792, 1);
   breaks.magFilter = breaks.minFilter = T.LinearFilter;
   function setStations(stations, terrain) {
+    const widths = stations.map(w => clamp(terrain ? terrain.distance(w.x, w.z) : 78, 12, 225));
     for (let i = 0; i < 1792; i++) {
       const x = i * 8 - 6140;
       let total = 0.016,
         shallow = 1.3,
         energy = 0.014,
         steepness = 0.008;
-      for (const w of stations) {
-        const weight = 1 / (1 + ((x - w.x) / (w.width * 0.77)) ** 4);
-        const d = terrain ? terrain.distance(w.x, w.z) : 78;
-        shallow += clamp(d, 12, 225) * weight;
+      for (let j = 0; j < stations.length; j++) {
+        const w = stations[j];
+        const radius = (x - w.x) / (w.width * 0.77);
+        const weight = 1 / (1 + radius * radius * radius * radius);
+        shallow += widths[j] * weight;
         energy += weight * w.height;
         steepness += w.steep * weight;
         total += weight;
@@ -302,7 +317,7 @@ export function ocean(uniforms, low) {
     approach: uniform(new T.Vector2()),
     windVec: uniform(new T.Vector2()),
     height: uniform(1),
-    wavePeriod: uniform(10),
+    cycles: uniform(0),
     wavelength: uniform(40),
     deepLength: uniform(150),
     steep: uniform(0.7),
@@ -312,7 +327,7 @@ export function ocean(uniforms, low) {
     trail: uniform(new T.Vector4()),
     showReef: uniform(0),
   });
-  const seg = low ? 178 : 322;
+  const seg = low ? 206 : 344;
   const material = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, side: T.DoubleSide });
   const chart = new T.ShaderMaterial({
     uniforms,
@@ -340,7 +355,7 @@ export function ocean(uniforms, low) {
     uniforms.approach.value.set(a.x, a.z);
     uniforms.windVec.value.set(air.x, air.z);
     uniforms.height.value = w.height;
-    uniforms.wavePeriod.value = w.period || 8;
+    uniforms.windSpeed.value = w.wind;
     uniforms.wavelength.value = w.length || 25;
     uniforms.deepLength.value = clamp(w.deepLength, 28, 330);
     uniforms.steep.value = w.steep;

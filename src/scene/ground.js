@@ -110,10 +110,10 @@ export const coastGL = /* glsl */ `
 function groundPaint(data) {
   const { map } = data,
     random = randomSeed(123);
-  const ctx = paint(W / 2, H / 2);
+  const ctx = paint(W, H);
   ctx.fillStyle = '#8eb35e';
   ctx.fillRect(0, 0, W, H);
-  ctx.setTransform(0.125, 0, 0, 0.125, 768, 576);
+  ctx.setTransform(0.25, 0, 0, 0.25, 1536, 1152);
   // Areas of coconut canopy and patches of grass.
   const greens = ['#91b949', '#bad157', '#8baa43', '#56a052', '#acc95a', '#ced76a', '#7fbc58', '#70a757'];
   for (let i = 0; i < 14300; i++) {
