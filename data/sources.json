@@ -1,0 +1,242 @@
+{
+  "version": 1,
+  "timezone": "Asia/Colombo",
+  "locations": {
+    "sea": {
+      "latitude": 5.92,
+      "longitude": 80.36,
+      "label": "Море южнее Ахангамы"
+    },
+    "land": {
+      "latitude": 5.9735,
+      "longitude": 80.3623,
+      "label": "Побережье Ахангамы"
+    }
+  },
+  "apis": {
+    "waves": "https://marine-api.open-meteo.com/v1/marine",
+    "weather": "https://api.open-meteo.com/v1/forecast",
+    "metno": "https://api.met.no/weatherapi/locationforecast/2.0/compact",
+    "gdacs": "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH"
+  },
+  "models": [
+    {
+      "id": "ecmwf",
+      "name": "ECMWF",
+      "ocean": "ecmwf_wam",
+      "air": "ecmwf_ifs025",
+      "label": "WAM · IFS",
+      "url": "https://charts.ecmwf.int/"
+    },
+    {
+      "id": "noaa",
+      "name": "NOAA",
+      "ocean": "ncep_gfswave016",
+      "air": "ncep_gfs_global",
+      "label": "GFS Wave · GFS",
+      "url": "https://polar.ncep.noaa.gov/waves/index.php"
+    },
+    {
+      "id": "dwd",
+      "name": "DWD",
+      "ocean": "dwd_gwam",
+      "air": "icon_global",
+      "label": "GWAM · ICON",
+      "url": "https://opendata.dwd.de/weather/maritime/wave_models/gwam/"
+    },
+    {
+      "id": "mf",
+      "name": "Météo-France",
+      "ocean": "meteofrance_wave",
+      "air": "meteofrance_arpege_world",
+      "label": "MFWAM · ARPEGE",
+      "url": "https://meteofrance.com/"
+    }
+  ],
+  "fields": {
+    "waves": [
+      "wave_height",
+      "wave_period",
+      "wave_direction",
+      "wave_peak_period",
+      "swell_wave_height",
+      "swell_wave_period",
+      "swell_wave_direction",
+      "swell_wave_peak_period",
+      "wind_wave_height",
+      "wind_wave_period",
+      "wind_wave_direction"
+    ],
+    "weather": [
+      "wind_speed_10m",
+      "wind_direction_10m",
+      "wind_gusts_10m",
+      "temperature_2m",
+      "cloud_cover",
+      "weather_code",
+      "pressure_msl",
+      "precipitation"
+    ],
+    "ocean": [
+      "sea_level_height_msl",
+      "sea_surface_temperature",
+      "ocean_current_velocity",
+      "ocean_current_direction"
+    ]
+  },
+  "feeds": [
+    {
+      "id": "ocean",
+      "name": "Copernicus Marine",
+      "model": "meteofrance_currents",
+      "url": "https://marine.copernicus.eu/",
+      "use": "Уровень моря относительно MSL, температура поверхности, течения."
+    },
+    {
+      "id": "metno",
+      "name": "MET Norway",
+      "url": "https://api.met.no/weatherapi/locationforecast/2.0/documentation",
+      "use": "Независимая точка доступа для сверки ветра. Может опираться на тот же IFS. Не добавлять повторно в ансамбль."
+    },
+    {
+      "id": "gdacs",
+      "name": "GDACS",
+      "url": "https://www.gdacs.org/",
+      "use": "События TC по всему миру. Положение события не заменяет прогноз траектории и местные предупреждения."
+    }
+  ],
+  "directory": [
+    {
+      "name": "Open-Meteo Marine",
+      "type": "api",
+      "url": "https://open-meteo.com/en/docs/marine-weather-api",
+      "use": "Волны, свелл, уровень моря, температура воды. Запрашивать модели отдельно."
+    },
+    {
+      "name": "Open-Meteo Weather",
+      "type": "api",
+      "url": "https://open-meteo.com/en/docs",
+      "use": "Ветер на 10 м, порывы, давление, облачность, осадки."
+    },
+    {
+      "name": "MET Norway",
+      "type": "api",
+      "url": "https://api.met.no/weatherapi/locationforecast/2.0/documentation",
+      "use": "Сверка ветра в Ахангаме. Указать контакт в User-Agent."
+    },
+    {
+      "name": "GDACS",
+      "type": "api",
+      "url": "https://www.gdacs.org/",
+      "use": "Сводка тропических циклонов. Нужна сверка с бюллетенем для Шри-Ланки."
+    },
+    {
+      "name": "Department of Meteorology Sri Lanka",
+      "type": "warning",
+      "url": "https://meteo.gov.lk/",
+      "use": "Приоритетны местные морские предупреждения и грозы."
+    },
+    {
+      "name": "Disaster Management Centre",
+      "type": "warning",
+      "url": "https://www.dmc.gov.lk/index.php?lang=en",
+      "use": "Предупреждения, наводнения и ограничения на побережье."
+    },
+    {
+      "name": "IMD · RSMC New Delhi",
+      "type": "warning",
+      "url": "https://rsmcnewdelhi.imd.gov.in/",
+      "use": "Бюллетени, треки и прогноз циклонов северной части Индийского океана."
+    },
+    {
+      "name": "LankaSurf",
+      "type": "surf",
+      "url": "https://lankasurf.com/ahangama-forecast",
+      "use": "Локальный прогноз и камеры Ахангамы. Часть камер доступна только по подписке."
+    },
+    {
+      "name": "Surfline",
+      "type": "surf",
+      "url": "https://www.surfline.com/surf-reports-forecasts-cams/sri-lanka/1227603",
+      "use": "Прогноз прибоя по спотам. Включает бывший Magicseaweed."
+    },
+    {
+      "name": "Surf-Forecast",
+      "type": "surf",
+      "url": "https://www.surf-forecast.com/countries/Sri-Lanka/breaks",
+      "use": "Высота, направление, период, энергия, приливы и ветер по спотам."
+    },
+    {
+      "name": "Surf Atlas",
+      "type": "guide",
+      "url": "https://thesurfatlas.com/sri-lanka-surf/ahangama-surf/",
+      "use": "Профили рифов, характер и направление раскрытия волны."
+    },
+    {
+      "name": "Surfing Waves",
+      "type": "guide",
+      "url": "https://surfing-waves.com/atlas/asia/sri_lanka.html",
+      "use": "Карта и пользовательские описания. Обязательно сверять координаты."
+    },
+    {
+      "name": "Swellnet",
+      "type": "surf",
+      "url": "https://www.swellnet.com/",
+      "use": "Региональные карты свелла и обзоры. Проверить наличие юга Шри-Ланки."
+    },
+    {
+      "name": "Windfinder",
+      "type": "wind",
+      "url": "https://www.windfinder.com/forecast/ahangama",
+      "use": "Локальный ветер, погода, волны и приливы. Проверить единицы."
+    },
+    {
+      "name": "Windy",
+      "type": "wind",
+      "url": "https://www.windy.com/5.974/80.362?waves,5.974,80.362,14",
+      "use": "Сравнение моделей, шквалы, грозовые ячейки, волны."
+    },
+    {
+      "name": "Windguru",
+      "type": "wind",
+      "url": "https://www.windguru.cz/",
+      "use": "Сравнение ветра и порывов вблизи побережья."
+    },
+    {
+      "name": "Windy.app",
+      "type": "wind",
+      "url": "https://windy.app/",
+      "use": "Сверка по координатам для парусного спорта и кайтсёрфинга."
+    },
+    {
+      "name": "Meteoblue",
+      "type": "wind",
+      "url": "https://www.meteoblue.com/en/weather/week/5.974N80.362E",
+      "use": "Погода, конвекция и разброс метеомоделей."
+    },
+    {
+      "name": "Earth Nullschool",
+      "type": "wind",
+      "url": "https://earth.nullschool.net/",
+      "use": "Синоптическая картина Индийского океана."
+    },
+    {
+      "name": "Tide Forecast",
+      "type": "tide",
+      "url": "https://www.tide-forecast.com/locations/Weligama/tides/latest",
+      "use": "Ближайшая внешняя проверка фаз прилива. Другая точка и вертикальный ноль."
+    },
+    {
+      "name": "Copernicus Marine",
+      "type": "ocean",
+      "url": "https://marine.copernicus.eu/",
+      "use": "Модели волн и течений. Учитывать разрешение сетки."
+    },
+    {
+      "name": "Stormglass",
+      "type": "licensed",
+      "url": "https://stormglass.io/",
+      "use": "Возможный API морских условий. Нужны ключ и права на публикацию."
+    }
+  ]
+}
