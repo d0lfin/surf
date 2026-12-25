@@ -7,6 +7,7 @@ import { groundData } from '../src/scene/ground.js';
 import { roofs } from '../src/scene/plan.js';
 import { prefab } from '../src/scene/prefabs.js';
 import { extent, referenceAt, acquisition } from '../src/ui/imagery.js';
+import { frames } from '../compare/frames.js';
 
 const file = path => readFileSync(new URL('../data/' + path, import.meta.url));
 const json = path => JSON.parse(file(path + '.json'));
@@ -229,6 +230,22 @@ test('canopy samples are unique, on land and retain the distinction between maxi
   }
   assert.equal(positions.size, canopy.length / 6);
   assert.ok(measured > 12000 && inferred > measured && palms > 0 && palms < positions.size);
+});
+
+test('before and after frames have matching dimensions and link to valid coast views', () => {
+  assert.equal(new Set(frames.map(f => f.key)).size, frames.length);
+  for (const { key, spot, mode } of frames) {
+    assert.ok(spots.some(s => s.id === spot));
+    assert.ok(['', 'road', 'beach', 'coast'].includes(mode));
+    const pair = ['old', 'new'].map(version => file('../compare/' + key + '-' + version + '.webp'));
+    for (const frame of pair) {
+      assert.equal(frame.toString('ascii', 8, 16), 'WEBPVP8X');
+      assert.equal(frame.readUInt32LE(4) + 8, frame.length);
+      assert.equal(frame.readUIntLE(24, 3) + 1, 1280);
+      assert.equal(frame.readUIntLE(27, 3) + 1, 730);
+    }
+    assert.ok(!pair[0].equals(pair[1]));
+  }
 });
 
 test('every acquisition has an image matching the recorded extent and local cloud statistics', () => {

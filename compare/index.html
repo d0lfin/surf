@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#092327" />
+    <title>Побережье Ахангамы · До и после</title>
+    <meta
+      name="description"
+      content="Семь пар кадров побережья Шри-Ланки. Сравните прежнюю 3D-карту и модель, уточнённую по спутниковым снимкам."
+    />
+    <link rel="icon" href="../assets/sun.svg" />
+    <link rel="stylesheet" href="./compare.css" />
+    <script type="module" src="./compare.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <div class="over">
+            <svg
+              viewBox="0 0 30 22"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-width="2.1"
+            >
+              <circle cx="15" cy="6" r="4" fill="currentColor" stroke="none" />
+              <path d="M2 12Q5 16 10 12T20 12T28 12M2 18Q5 22 10 18T20 18T28 18" /></svg
+            >Шри-Ланка · До и после
+          </div>
+          <h1>Побережье Ахангамы</h1>
+        </div>
+        <nav aria-label="Ракурс">
+          <button id="prev" aria-label="Предыдущий ракурс">
+            <svg viewBox="0 0 20 20"><path d="M12 4 6 10l6 6" /></svg>
+          </button>
+          <div class="place">
+            <select id="scene" aria-label="Выберите участок"></select
+            ><svg viewBox="0 0 20 20"><path d="m5 7 5 5 5-5" /></svg>
+          </div>
+          <button id="next" aria-label="Следующий ракурс">
+            <svg viewBox="0 0 20 20"><path d="m8 4 6 6-6 6" /></svg>
+          </button>
+        </nav>
+      </header>
+      <section id="frame" aria-busy="true" aria-label="Сравнение двух версий модели">
+        <img alt="Обновлённая модель" id="new" width="1280" height="730" />
+        <img alt="Прежняя модель" id="old" width="1280" height="730" />
+        <span class="pill before">До</span><span class="pill after">После</span>
+        <input
+          id="split"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value="36"
+          aria-label="Доля прежней версии слева"
+        />
+        <div id="rule">
+          <svg viewBox="0 0 26 26"><path d="m9 7-6 6 6 6m8-12 6 6-6 6" /></svg>
+        </div>
+        <div id="status" role="status" hidden>
+          <span id="loading"></span><button id="retry" hidden>Повторить</button>
+        </div>
+      </section>
+      <section class="explain">
+        <div class="group" aria-live="polite">
+          <span id="count"></span>
+          <p id="comment"></p>
+        </div>
+        <div class="seg" role="group" aria-label="Положение разделителя">
+          <button data-split="100">До</button><button data-split="50">Поровну</button
+          ><button data-split="0">После</button>
+        </div>
+      </section>
+      <section class="foot">
+        <p>
+          Передвиньте разделитель мышью, пальцем или стрелками.<br />В каждой паре одна точка съёмки и одно
+          время суток.
+        </p>
+        <div class="links">
+          <a id="web" href="../" target="_blank" rel="noopener noreferrer"
+            >Открыть карту <svg viewBox="0 0 18 18"><path d="m4 14 10-10M5 4h9v9" /></svg
+          ></a>
+          <a id="sat" target="_blank" rel="noopener noreferrer"
+            >Со спутника <svg viewBox="0 0 18 18"><path d="m4 14 10-10M5 4h9v9" /></svg
+          ></a>
+        </div>
+      </section>
+      <details>
+        <summary>Как сделано сравнение</summary>
+        <p>
+          Слева показана <a href="https://github.com/d0lfin/surf/tree/4120457">прежняя карта</a>, справа —
+          <a href="https://github.com/d0lfin/surf/tree/963e946">обновлённая</a>. Для обеих версий
+          использованы положения камеры из обновлённой карты. Интерфейс скрыт. Все кадры получены при
+          освещении на 10:00 25 декабря 2026 года по местному времени.
+        </p>
+        <p>
+          Это две версии 3D-модели одного берега. Вид фасадов, отдельных деревьев и камней приблизительный.
+          Кнопка «Со спутника» открывает сравнение с настоящими снимками Sentinel-2 для выбранного участка.
+        </p>
+        <p>
+          © <a href="https://www.openstreetmap.org/copyright">Участники OpenStreetMap</a> и Google Research
+          Open Buildings, ODbL. Высоты крон WRI и Meta, CC BY 4.0. Сверка контуров по Esri World Imagery,
+          Vantor. Contains modified Copernicus Sentinel data (2024, 2026).
+          <a href="https://github.com/d0lfin/surf/blob/main/docs/GEOGRAPHY.md"
+            >Подробные источники и лицензии</a
+          >.
+        </p>
+      </details>
+      <noscript>Для сравнения включите JavaScript или откройте карту по ссылке выше.</noscript>
+    </main>
+  </body>
+</html>
