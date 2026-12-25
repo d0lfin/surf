@@ -8,6 +8,8 @@ import { makeSunMap } from './light.js';
 import { landscape } from './landscape.js';
 import { ocean, preservePhase, waveCycle } from './ocean.js';
 import { nationalMap } from './island.js';
+import { shoreShot, shotPhase } from './people/swell.js';
+import { readPeople } from './people/model.js';
 import { lineUp } from './surfers.js';
 import { Viewport, islandScale } from './camera.js';
 
@@ -50,9 +52,9 @@ export function createWorld(canvas, assets, events) {
   };
   const sunMap = makeSunMap(renderer, u, low);
   const sea = ocean(u, low);
-  const riders = lineUp(u);
-  const options = { surfers: true, panel: false, follow: true };
+  const options = { surfers: true, panel: false, follow: true, shot: '' };
   let current,
+    framing = 0,
     lastTime = 0;
   function setWaves(w, weather, stations) {
     current = preservePhase(current, w, lastTime);
@@ -61,6 +63,66 @@ export function createWorld(canvas, assets, events) {
   const terrain = groundData(assets.local, assets.hills, assets.depth, assets.shore, assets);
   const ground = makeGround(terrain, u);
   const buildings = landscape(terrain, u, low);
+  const riders = lineUp(u, readPeople(assets.people), terrain, buildings.clear);
+  // A cut changes only the phase of the illustrative set. The observation
+  // time, weather, tide and wave period selected in the forecast stay put.
+  function shot(name, replay = true, at = lastTime) {
+    options.follow = true;
+    options.shot = name;
+    const beach = shoreShot(name);
+    if (replay) {
+      riders.seek(current, name, at);
+      if (!beach) {
+        const cycle = waveCycle(current, at);
+        current = { ...current, phaseOffset: shotPhase(current, name, cycle) - at / current.period };
+      }
+    }
+    const zone = riders.location(current);
+    const water = !beach || name === 'paddle';
+    const side = current.side === 'right' ? 1 : -1;
+    const yaw = current.from * DEG - ROT - Math.PI;
+    const angles = {
+      walk: -zone.yaw - 0.51,
+      warm: -zone.yaw + 0.46,
+      enter: -zone.yaw - 1.11,
+      paddle: yaw + 1.23,
+    };
+    const distance = {
+      walk: 4.48,
+      warm: 5.16,
+      enter: 4.97,
+      paddle: 3.98,
+      rise: 4.54,
+      ride: 4.72,
+      fall: 5.56,
+      jump: 5.68,
+    };
+    const ratio = Math.max(1, controls.height / controls.width);
+    // On small displays leave room above the head for the date bar,
+    // including the hands at the highest point of a shoulder circle.
+    const top = (events.topEdge() + 13) / controls.height;
+    framing = clamp(top - 0.252, 0, 0.084);
+    const clearance = Math.max(0.125, 0.5 - top + framing);
+    const reach = name === 'warm' ? 1.15 : name === 'jump' ? 1.074 : water ? 0.891 : 0.944;
+    const fit = reach / (2 * Math.tan(camera.fov * 0.5 * DEG) * clearance);
+    controls.jump({
+      x: current.x,
+      z: current.z,
+      range: Math.max(distance[name], ratio * (name === 'jump' ? 3.68 : water ? 3.34 : 2.99), fit),
+      pitch: (water ? 18 : 11) * DEG,
+      yaw: angles[name] ?? yaw - side * 3.017,
+    });
+  }
+  function preset(name, w) {
+    const target = controls.preset(name, w, terrain);
+    if (name === 'beach' && w.surfers && options.surfers && daylit) {
+      const area = riders.location(w);
+      target.x = area.x;
+      target.z = area.z - 2;
+      target.range = controls.width < 720 ? 53 : 36;
+    }
+    return target;
+  }
   let country;
   base.add(ground.root, buildings.root);
   const skyMesh = sky(u);
@@ -72,6 +134,7 @@ export function createWorld(canvas, assets, events) {
   function release() {
     if (!options.follow) return;
     options.follow = false;
+    options.shot = '';
     // Hand the rider's current position to manual controls without snapping
     // back to the original location of the break.
     for (const v of [controls.view, controls.target]) {
@@ -137,12 +200,17 @@ export function createWorld(canvas, assets, events) {
     fence = null;
     return false;
   }
-  function draw(now, t) {
+  function draw(now, t, playing = false) {
     const moving = controls.step(now);
+    const economy = software && playing && !!options.shot;
     const v = controls.view,
       d = v.range;
     if (software) {
-      const ratio = moving ? Math.min(0.6, Math.sqrt(198000 / width / height)) : fullRatio;
+      const ratio = moving
+        ? Math.min(0.6, Math.sqrt(198000 / width / height))
+        : economy
+          ? Math.min(fullRatio, Math.sqrt(265000 / width / height))
+          : fullRatio;
       if (Math.abs(renderer.getPixelRatio() - ratio) > 0.001) renderer.setPixelRatio(ratio);
     }
     const national = islandScale(v, controls.width / controls.height);
@@ -160,7 +228,7 @@ export function createWorld(canvas, assets, events) {
     u.spotDetail.value = 1 - smooth(135, 365, d);
     const cs = Math.cos(v.yaw),
       sn = Math.sin(v.yaw);
-    const tracking = riders.update(current, t, d, options.surfers && daylit && !national, terrain);
+    const tracking = riders.update(current, t, v, options.surfers && daylit && !national, options, economy);
     const close = 1 - smooth(36, 136, d);
     const follow = options.follow && riders.root.visible && close > 0;
     const horiz = d * Math.cos(v.pitch);
@@ -178,32 +246,39 @@ export function createWorld(canvas, assets, events) {
       camera.position.set(target.x - sn * horiz, target.y + d * Math.sin(v.pitch), target.z + cs * horiz);
       if (!national && d < 200) {
         const y = terrain.height(camera.position.x, camera.position.z);
-        camera.position.y = Math.max(camera.position.y, y + 1.54);
+        camera.position.y = Math.max(camera.position.y, y + 1.54, current.height * 0.88 + 0.47);
       }
       camera.near = clamp(d * 0.003, 0.025, 900);
       camera.far = Math.max(8500, d * 12);
       camera.lookAt(target);
-      camera.updateProjectionMatrix();
+      // Lower the optical centre on short screens, keeping the whole
+      // motion between the forecast rail and camera controls.
+      if (options.shot && framing) camera.setViewOffset(width, height, 0, -height * framing, width, height);
+      else if (camera.view?.enabled) camera.clearViewOffset();
+      else camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      buildings.update(camera, v, t, !!(moving && software));
+      const local = follow ? { ...v, x: focus.x, z: focus.z } : v;
+      buildings.update(camera, local, t, !!(moving && software), economy);
       if (national) buildings.traffic.visible = false;
-      ground.update(v);
-      sea.detail(v, software && moving);
+      ground.update(local);
+      sea.detail(v, software && moving, economy);
+      skyMesh.renderOrder = economy ? 5 : -50;
       if (moving && software) u.shadowGain.value = 0;
-      else if (!national) sunMap.update(buildings.staticRoot, v, moving);
+      else if (!national) sunMap.update(buildings.staticRoot, local, moving);
       renderer.clear();
-      if (!national) cache.render(!moving && !follow);
+      if (!national) cache.render(!moving && (!follow || options.shot === 'warm'));
       renderer.render(scene, camera);
     }
     const fade = tracking.fade;
     const cut = follow && fade > 0.001 && fade < 0.999 && d < 52 && !moving;
     if (cut) {
+      riders.waterMarks(false);
       blend.capture();
       frame(tracking.eye);
       renderer.setRenderTarget(null);
     }
     const second = fade >= 0.5 || cut;
-    if (second) u.trail.value.copy(tracking.otherTrail);
+    riders.waterMarks(second);
     frame(second ? tracking.next : tracking.eye);
     if (cut) blend.overlay(camera, 1 - fade);
     if (software) {
@@ -264,6 +339,8 @@ export function createWorld(canvas, assets, events) {
     sunlight,
     controls,
     project,
+    shot,
+    preset,
     release,
     uniforms: u,
     setWaves,

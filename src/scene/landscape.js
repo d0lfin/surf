@@ -1,6 +1,5 @@
 import * as T from '../../vendor/three/three.module.min.js';
 import { randomSeed } from './common.js';
-
 import { paintedMaterial } from './light.js';
 import { transport } from './transport.js';
 import { buildings } from './buildings.js';
@@ -9,16 +8,13 @@ import { prefab } from './prefabs.js';
 function contains(p, x, z) {
   let inside = false;
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-    if (
-      p[i + 1] > z !== p[j + 1] > z &&
-      x < p[i] + ((z - p[i + 1]) * (p[j] - p[i])) / (p[j + 1] - p[i + 1])
-    )
+    if (p[i + 1] > z !== p[j + 1] > z && x < p[i] + ((z - p[i + 1]) * (p[j] - p[i])) / (p[j + 1] - p[i + 1]))
       inside = !inside;
   }
   return inside;
 }
 
-function populate(data, install) {
+export function scatter(data, install) {
   const rand = randomSeed(24943);
   const { map, coast, height, surface, distance, canopy } = data;
   const random = (a, b) => a + rand() * (b - a);
@@ -107,17 +103,7 @@ function populate(data, install) {
               ? random(0.063, 0.194)
               : random(0.2, 0.48)
             : random(0.28, 0.8);
-        install(
-          'rock',
-          variant(8),
-          x,
-          y,
-          z,
-          angle,
-          r * random(1.18, 1.48),
-          r * lift,
-          r * random(0.68, 1.14)
-        );
+        install('rock', variant(8), x, y, z, angle, r * random(1.18, 1.48), r * lift, r * random(0.68, 1.14));
         if (!ledge && rand() < 0.7) {
           const px = x + random(-1.6, 1.6),
             pz = z + random(-1.6, 1.6);
@@ -170,11 +156,6 @@ function populate(data, install) {
     const z = coast(x) - 8.5;
     if (sand(x, z, 4)) onGround('boat', 0, x, z, tangent(x) + 0.22, 1, 1, 1, -0.14);
   }
-  for (let x = -4480; x < 5470; x += random(6, 17)) {
-    const busy = (x > -1510 && x < -1050) || (x > 3120 && x < 3400);
-    const z = coast(x) - random(2.4, busy ? 27 : 13);
-    if (sand(x, z, 0.9)) onGround(rand() < 0.23 ? 'carry' : 'walk', variant(5), x, z, random(0, 6.28));
-  }
 }
 
 export function landscape(data, uniforms, low) {
@@ -196,9 +177,11 @@ export function landscape(data, uniforms, low) {
   }
   root.add(staticRoot, vehicles.infrastructure);
   const cells = new Map();
+  const access = beachAccess(data);
   const matrix = new T.Object3D();
   function place(kind, variant, x, y, z, angle, sx, sy, sz) {
     if (!Number.isFinite(x + y + z + angle)) return;
+    access.add(kind, variant, x, y, z, angle, sx, sy, sz);
     const id = Math.floor(x / 240) + 1000 * Math.floor(z / 240);
     if (!cells.has(id)) cells.set(id, { x, z, items: [] });
     matrix.position.set(x, y, z);
@@ -207,19 +190,17 @@ export function landscape(data, uniforms, low) {
     matrix.updateMatrix();
     cells.get(id).items.push({ kind, variant, x, z, matrix: matrix.matrix.clone() });
   }
-  populate(data, place);
+  scatter(data, place);
   const pools = new Map();
   let lastYaw = -100,
     lastPitch = -100,
-    fast = false;
+    lastQuality = -1;
   const frustum = new T.Frustum(),
     pv = new T.Matrix4(),
     sphere = new T.Sphere();
   const lasts = new T.Vector3(1e7, 0, 1e7);
   const limits = {
     bush: 184,
-    carry: 273,
-    walk: 273,
     boat: 472,
     parasol: 664,
     palm: 1600,
@@ -228,12 +209,13 @@ export function landscape(data, uniforms, low) {
     rock: 1720,
     shelf: 1720,
   };
-  function update(camera, v, t, moving = false) {
+  function update(camera, v, t, moving = false, economy = false) {
     if (!root.visible) return;
     vehicles.update(v, t);
     const eye = camera.position;
+    const quality = moving ? 2 : Number(economy);
     if (
-      fast === moving &&
+      lastQuality === quality &&
       lasts.distanceTo(eye) < Math.min(180, 23 + 0.084 * v.range) &&
       Math.abs(v.yaw - lastYaw) < 0.11 &&
       Math.abs(v.pitch - lastPitch) < 0.09
@@ -241,11 +223,11 @@ export function landscape(data, uniforms, low) {
       return;
     lastYaw = v.yaw;
     lastPitch = v.pitch;
-    fast = moving;
+    lastQuality = quality;
     pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(pv);
     town.update(v, frustum, moving);
-    sphere.radius = 43 + 0.18 * v.range;
+    sphere.radius = (economy ? 24 : 43) + 0.18 * v.range;
     lasts.copy(eye);
     const batches = new Map();
 
@@ -258,7 +240,7 @@ export function landscape(data, uniforms, low) {
         if (!frustum.intersectsSphere(sphere)) continue;
         const radius = Math.hypot(x - v.x, z - v.z);
         if (radius > Math.max(470 + v.range * 2.7, 1.65 * v.range)) continue;
-        const metric = radius * 0.76 + v.range * 0.32;
+        const metric = radius * (economy ? 1.77 : 0.76) + v.range * 0.32;
         if (metric > limits[kind]) continue;
         if (low && radius > 777 + v.range * 1.35) continue;
         let detail = 0;
@@ -300,5 +282,62 @@ export function landscape(data, uniforms, low) {
       batch.instanceMatrix.needsUpdate = true;
     }
   }
-  return { root, staticRoot, traffic: vehicles.traffic, update };
+  return { root, staticRoot, traffic: vehicles.traffic, update, clear: access.clear };
+}
+
+// Index only obstacles close enough to obstruct a walker or a launch.
+// The same seeded rocks that are rendered are used to choose the access.
+export function beachAccess(data) {
+  const zones = new Map();
+  const footprints = {
+    boat: 4.7,
+    parasol: 1.55,
+    palm: 1.3,
+    tree: 1.8,
+    bush: 1.4,
+  };
+  function add(kind, variant, x, y, z, angle, sx, sy, sz) {
+    if (Math.abs(data.coast(x) - z) > 32) return;
+    const radius = kind === 'rock' || kind === 'shelf' ? Math.max(sx, sz) * 1.12 : (footprints[kind] ?? 1);
+    const cell = Math.floor(x / 16);
+    if (!zones.has(cell)) zones.set(cell, []);
+    zones.get(cell).push({ x, z, radius });
+  }
+  // Contours in the survey are in half-metre coordinates. Reserve the
+  // actual waterfront buildings too, including verandas near the sand.
+  for (const building of data.map.buildings) {
+    let x0 = Infinity,
+      z0 = Infinity,
+      x1 = -Infinity,
+      z1 = -Infinity;
+    for (let j = 3; j < building.length; j += 2) {
+      const x = building[j] / 2,
+        z = building[j + 1] / 2;
+      x0 = Math.min(x0, x);
+      z0 = Math.min(z0, z);
+      x1 = Math.max(x1, x);
+      z1 = Math.max(z1, z);
+    }
+    if (z1 < data.coast((x0 + x1) / 2) - 48) continue;
+    for (let cell = Math.floor(x0 / 16); cell <= Math.floor(x1 / 16); cell++) {
+      if (!zones.has(cell)) zones.set(cell, []);
+      zones.get(cell).push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 });
+    }
+  }
+  function clear(x, z, r = 1.3) {
+    const cell = Math.floor(x / 16);
+    for (let i = cell - 1; i <= cell + 1; i++) {
+      const items = zones.get(i);
+      if (
+        items?.some(p =>
+          p.radius
+            ? (p.x - x) ** 2 + (p.z - z) ** 2 < (p.radius + r) ** 2
+            : Math.abs(x - p.x) < p.hx + r && Math.abs(z - p.z) < p.hz + r
+        )
+      )
+        return false;
+    }
+    return true;
+  }
+  return { add, clear };
 }

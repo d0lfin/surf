@@ -40,7 +40,7 @@ export function localSurface(w, x, z, t) {
 const waveGL = /* glsl */ `
 uniform vec2 focus, offshore, approach, windVec;
 uniform float height, cycles,wavelength,deepLength,steep,chop,side,spotDetail,showReef;
-uniform vec4 trail;
+uniform vec4 trail, leftTouch, rightTouch, landing;
 uniform sampler2D breakers;
 uniform float windSpeed;
 vec3 atCoast(vec2 p){
@@ -70,6 +70,9 @@ void main(){
   vec3 ray=vec3(ndc.x/projectionMatrix[0][0],ndc.y/projectionMatrix[1][1],-1.)*mat3(viewMatrix);
   float limit=max(4500.,range*6.);
   float travel=min(limit,cameraPosition.y/max(.00005,-ray.y));
+  // Fold the last rows towards the eye. A projected grid ending on the
+  // y=0 plane can otherwise reveal a gap below a rising foreground crest.
+  travel*=1.-.997*smoothstep(.71,1.,-position.y)*(1.-smoothstep(80.,160.,range));
   vec2 p=cameraPosition.xz+travel*ray.xz;
   // The image comparison uses a straight-down orthographic camera.
   if(projectionMatrix[3][3]>.5){
@@ -165,6 +168,20 @@ const fragmentShader =
   waveGL +
   shelfGL +
   /* glsl */ `
+uniform vec4 immersed[8];
+uniform vec3 skinTone;
+// Approximate the limb just below the surface with tapered capsules on
+// the solved joints. Trace through the water normal, fading with depth.
+float submerged(vec3 ray,vec4 a,vec4 b) {
+  vec3 axis=b.xyz-a.xyz, start=a.xyz-vWorld;
+  vec3 line=axis-ray*dot(ray,axis);
+  float k=sat(-dot(start,line)/max(.00001,dot(line,line)));
+  vec3 joint=start+k*axis;
+  float h=dot(joint,ray);
+  float d=length(joint-h*ray)-mix(a.w,b.w,k);
+  float blur=.009+.062*abs(h);
+  return (1.-smoothstep(-blur,blur,d))*smoothstep(-.021,.014,h)*exp(-4.32*max(h,0.));
+}
 void main(){
   vec2 p=vWorld.xz;
   vec2 q=toWave(p-focus);
@@ -259,14 +276,41 @@ void main(){
     smoothstep(-.027,.049,nearCycle+.08*(fractal-.5))*
     (.039+.28*cells+.78*smoothstep(.548,.81,small.r+.21*fleck.r));
   float nearFoam=(lip+.88*trailFoam)*(.115+.885*breaking)*(.78+.36*fleck.a);
-  float dn=length(vec2(q.x-trail.x,(q.y-trail.y)*2.6));
-  float behind=trail.z*(trail.x-q.x);
-  float washWidth=.18+max(0.,behind)*.34;
-  float trace=abs(q.y-trail.y-behind*.62);
-  nearFoam+=trail.w*smoothstep(0.,1.,behind)*(1.-smoothstep(1.5,6.6,behind))*
-    (1.-smoothstep(washWidth*.4,washWidth*1.4,trace))*(.43+.75*fleck.r);
-  color*=1.-trail.w*.42*(1.-smoothstep(.2,1.5,dn));
   foam=mix(foam,sat(nearFoam),vBlend);
+  // Board contact and stroke ripples use world metres. They remain on
+  // the surface while a board banks and while the swimmer changes depth.
+  if(dist<56. && trail.w>0.) {
+    vec2 nose=vec2(sin(trail.z),cos(trail.z));
+    float behind=dot(trail.xy-p,nose);
+    float trace=abs(dot(p-trail.xy,vec2(nose.y,-nose.x)));
+    float dn=length(vec2(trace*3.71,behind));
+    float speed=min(1.,trail.w);
+    float washWidth=.18+max(0.,behind)*.257;
+    float tail=1.-smoothstep(washWidth*.28,washWidth*1.35,trace+.15*(fleck.r-.5));
+    float shadow=1.-smoothstep(.5,1.58,dn);
+    color*=1.-.39*shadow;
+    foam*=1.-.37*shadow;
+    float plume=smoothstep(.22,.91,behind)*(1.-smoothstep(1.34,6.1,behind));
+    foam+=speed*plume*tail*(.177+1.06*smoothstep(.32,.68,fleck.r));
+    float waterEdge=abs(dn-.91+(fleck.a-.5)*.24);
+    foam+=speed*(1.-smoothstep(.046,.318,waterEdge))*(.31+.46*small.r);
+  }
+  if(dist<42. && (leftTouch.w+rightTouch.w+landing.w)>.001) {
+    vec2 touch=vec2(length(p-leftTouch.xy),length(p-rightTouch.xy));
+    vec2 size=vec2(leftTouch.z,rightTouch.z);
+    vec2 rim=abs(touch-size+.053*(fleck.a-.5));
+    vec2 rings=1.-smoothstep(vec2(.012),vec2(.078),rim);
+    vec2 centre=1.-smoothstep(vec2(.046),size,touch);
+    float stroke=dot(vec2(leftTouch.w,rightTouch.w),.6*rings+.76*centre);
+    foam+=stroke*(.33+.94*fleck.a);
+    if(landing.w>0.) {
+      float r=length(p-landing.xy+.17*(small.gb-.5));
+      float wave=1.-smoothstep(.037,.193,abs(r-landing.z+.28*(fleck.r-.5)));
+      float aerated=1.-smoothstep(.18,.42+landing.z*.74,r);
+      color*=1.-.48*landing.w*aerated;
+      foam+=landing.w*(wave*.67+aerated)*(.14+1.22*fleck.r)*(.72+.56*small.r);
+    }
+  }
   foam*=smoothstep(.04,.65,mix(spot.y,height,vBlend));
   // Shallow uprush follows the actual coast even away from a surf spot.
   float runup=d-.9*sin(p.x*.4+fTime*TAU)-1.2*sin(fTime*TAU+.12*p.x)-.82*fine.a;
@@ -279,6 +323,16 @@ void main(){
   vec3 foamTint=mix(vec3(.18,.31,.40),vec3(.922,.992,.969),day);
   foamTint=mix(foamTint,vec3(1.,.775,.63),warm*.75);
   color=mix(color,foamTint,sat(foam*(.88+.23*fleck.a)));
+  if(dist<22. && leftTouch.w+rightTouch.w>.001 &&
+      min(length(p-leftTouch.xy),length(p-rightTouch.xy))<1.04) {
+    vec3 ray=refract(-eye,N,.751);
+    float tint=0.;
+    for (int i=0; i<8; i+=4) {
+      for (int j=0; j<3; ++j) tint=max(tint,submerged(ray,immersed[i+j],immersed[i+j+1]));
+    }
+    color=mix(color,skinTone*vec3(.62,.79,.83)*day+.19*color,
+      tint*.87*(1.-.82*sat(foam))*(1.-.72*fres));
+  }
   float sunTrails=smoothstep(.3,.93,dot(normalize(eye.xz),-normalize(sun.xz)));
   float dust=pow(max(0.,dot(normalize(vec3(ripples.x,.46,ripples.y)),normalize(sun+eye))),93.);
   glitter+=dust*.28*(.18+sunTrails);
@@ -385,6 +439,11 @@ export function ocean(uniforms, low) {
     side: uniform(0),
     spotDetail: uniform(0),
     trail: uniform(new T.Vector4()),
+    leftTouch: uniform(new T.Vector4()),
+    rightTouch: uniform(new T.Vector4()),
+    landing: uniform(new T.Vector4()),
+    immersed: uniform(Array.from({ length: 8 }, () => new T.Vector4())),
+    skinTone: uniform(new T.Color()),
     showReef: uniform(0),
   });
   const seg = low ? 206 : 344;
@@ -396,11 +455,12 @@ export function ocean(uniforms, low) {
     side: T.DoubleSide,
   });
   const fullGrid = new T.PlaneGeometry(2, 2, seg, Math.round(seg * 0.74));
+  const closeGrid = low && new T.PlaneGeometry(2, 2, 108, 80);
   const mapGrid = new T.PlaneGeometry(2, 2, low ? 121 : 210, low ? 95 : 152);
   const mesh = new T.Mesh(fullGrid, material);
-  function detail(v, preview) {
+  function detail(v, preview, economy) {
     const wide = (v.range > 402 && v.pitch > 0.59) || preview;
-    mesh.geometry = wide ? mapGrid : fullGrid;
+    mesh.geometry = wide ? mapGrid : (economy && closeGrid) || fullGrid;
     mesh.material = wide ? chart : material;
   }
   mesh.frustumCulled = false;

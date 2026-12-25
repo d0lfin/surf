@@ -221,7 +221,7 @@ export function makeGround(data, uniforms) {
         vec2 p=vWorld.xz;
         vec4 shore=coastDetail(p);
         float d=shore.x;
-        if(d>1.8)discard;
+        if(d>4.1)discard;
         vec4 n=texture2D(noiseMap,p*.00142);
         vec4 f=texture2D(noiseMap,p*.019);
         vec4 q=texture2D(noiseMap,p*.00453);

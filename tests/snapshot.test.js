@@ -7,7 +7,10 @@ import { HOUR, windowFor } from '../src/dates.js';
 import { makeForecast } from '../src/forecast.js';
 import { BOTTOMS, SIDES, breakAt, prepareSpot } from '../src/break.js';
 import { groundData } from '../src/scene/ground.js';
-import { localSurface } from '../src/scene/ocean.js';
+import { scatter, beachAccess } from '../src/scene/landscape.js';
+import { planCoast, promenade, stretching, otherPeak } from '../src/scene/people/coast.js';
+import { ridePath } from '../src/scene/people/swell.js';
+import { axisFor, localSurface } from '../src/scene/ocean.js';
 import { Viewport } from '../src/scene/camera.js';
 
 const read = path => readFileSync(new URL('../data/' + path, import.meta.url));
@@ -20,7 +23,12 @@ const forecast = makeForecast(catalogue, data);
 const depth = grid('depth');
 const spots = json('spots').map(s => prepareSpot(s, depth));
 const shore = gunzipSync(grid('shore'));
-const terrain = groundData(json('map/local'), grid('hills'), depth, shore);
+const crowns = gunzipSync(grid('canopy'));
+const terrain = groundData(json('map/local'), grid('hills'), depth, shore, {
+  edge: gunzipSync(grid('edge')),
+  cover: gunzipSync(grid('cover')),
+  canopy: new Int16Array(crowns.buffer, crowns.byteOffset, crowns.length / 2),
+});
 const { start, end } = windowFor(index.day);
 
 test('committed JSON files retain provider data and units', () => {
@@ -120,6 +128,76 @@ test('the island, local shore and all 23 named surf stations have valid geometry
       assert.ok(Object.values(v).every(Number.isFinite), s.id + ' ' + camera);
     }
     for (const url of Object.values(s.links)) assert.ok(url.startsWith('https://'));
+  }
+});
+
+test('all 23 beach routes avoid scenery, roads and the waiting surfers', () => {
+  const { add, clear } = beachAccess(terrain);
+  scatter(terrain, add);
+  // Use one reproducible swell even when a future forecast has no surf.
+  const sea = { period: 9.5, height: 1, waveFrom: 202, wind: 2, windFrom: 25, tide: 0 };
+  for (const spot of spots) {
+    const w = breakAt(spot, sea);
+    const zone = planCoast(w, terrain, clear);
+    const n = axisFor(w.from);
+    const warm = stretching(zone, terrain, 0).position;
+    assert.ok(clear(warm.x, warm.z, 1.8), spot.id);
+    assert.ok(terrain.surface(warm.x, warm.z) > 0.5, spot.id);
+    assert.ok(zone.crowd.length >= 12, spot.id);
+    for (let i = 0; i <= 96; i++) {
+      const { x, z } = zone.route.getPointAt(i / 96);
+      assert.ok(terrain.distance(x, z) > 5 && clear(x, z), spot.id);
+      const p = zone.at(0, -6.2 + i * 0.16);
+      assert.ok(clear(p.x, p.z), spot.id);
+      const walker = promenade(zone, terrain, i * 0.28, 0).position;
+      assert.ok(clear(walker.x, walker.z) && walker.z - terrain.road(walker.x) > 6, spot.id);
+      assert.ok(terrain.surface(walker.x, walker.z) > 0.5, spot.id);
+      const u = (x - w.x) * n.z - (z - w.z) * n.x;
+      const v = (x - w.x) * n.x + (z - w.z) * n.z;
+      for (const other of zone.crowd) {
+        assert.ok(Math.hypot(u - other.x, v - other.z) > other.radius, spot.id);
+      }
+    }
+  }
+});
+
+test('paddlers approaching from either side of the break give riders room to turn and exit', () => {
+  const { add, clear } = beachAccess(terrain);
+  scatter(terrain, add);
+  // Several reef breaks are offset from the nearest sandy access. Check
+  // both a peak close to shore at high tide and a longer ride offshore.
+  for (const [period, height, waveFrom, tide] of [
+    [13, 0.5, 197, 0.5],
+    [16, 1.3, 225, -0.5],
+    [19, 0.5, 175, 0.5],
+  ]) {
+    for (const spot of spots) {
+      const w = breakAt(spot, { period, height, waveFrom, tide, wind: 2, windFrom: 25 });
+      if (!w.surfers) continue;
+      const zone = planCoast(w, terrain, clear);
+      const n = axisFor(w.from);
+      const path = zone.route.getSpacedPoints(Math.ceil(zone.route.getLength())).map(p => ({
+        x: (p.x - w.x) * n.z - (p.z - w.z) * n.x,
+        z: (p.x - w.x) * n.x + (p.z - w.z) * n.z,
+      }));
+      const peaks = w.side === 'both' && w.surfers >= 3 ? [0, otherPeak(w)] : [0];
+      for (const peak of peaks) {
+        const side = peak !== 0 || w.side === 'right' ? 1 : -1;
+        for (const wave of [0, 4]) {
+          for (let k = -93; k <= 50; k++) {
+            const r = ridePath(w, (k / 100) * w.period, wave, side, peak);
+            assert.ok(
+              path.every(p => (p.x - r.x) ** 2 + (p.z - r.z) ** 2 > 3 ** 2),
+              spot.id
+            );
+            assert.ok(
+              zone.crowd.every(p => Math.hypot(p.x - r.x, p.z - r.z) > p.radius),
+              spot.id
+            );
+          }
+        }
+      }
+    }
   }
 });
 

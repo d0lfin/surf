@@ -146,7 +146,7 @@ export class Viewport {
         return {
           x,
           z: spot.z,
-          range: narrow ? 20 : 16,
+          range: narrow ? 13 : 9.5,
           pitch: 11 * DEG,
           // Look diagonally down the shoulder, mirroring the camera for a right.
           yaw:
@@ -164,13 +164,13 @@ export class Viewport {
     this.target = { ...target };
     this.events.redraw();
   }
-  interrupt() {
+  interrupt(orbit = false) {
     if (this.flight) {
       this.target = { ...this.view };
       this.flight = null;
     }
     this.handControlled = true;
-    this.events.manual?.();
+    this.events.manual?.(orbit);
     this.events.redraw();
   }
   step(now) {
@@ -203,17 +203,20 @@ export class Viewport {
       const diff = key === 'yaw' ? angleDelta(v[key], t[key]) : t[key] - v[key];
       v[key] += Math.abs(diff) < 1e-5 ? diff : diff * amount;
     }
-    return (
+    const moving =
       Math.abs(v.range - t.range) +
         Math.abs(v.pitch - t.pitch) +
         Math.abs(angleDelta(v.yaw, t.yaw)) +
         Math.abs(v.x - t.x) +
         Math.abs(v.z - t.z) >
-      0.0001
-    );
+      0.0001;
+    // Leave the final paused frame at the exact requested pose. A later
+    // redraw, e.g. stepping back one frame, must not move the camera.
+    if (!moving) Object.assign(v, t);
+    return moving;
   }
   zoom(mult, px = this.width * 0.5, py = this.height * 0.5) {
-    this.interrupt();
+    this.interrupt(true);
     const old = this.target.range;
     const t = this.target;
     const min = this.events.minRange?.(t) ?? 8;
@@ -222,7 +225,8 @@ export class Viewport {
     if (old > 150) this.pan((this.width / 2 - px) * k, (this.height / 2 - py) * k);
     t.range = next;
     const close = smooth(14, 330, next);
-    t.pitch = t.pitch > 1.45 ? t.pitch : (17 + 32 * close + 30 * smooth(2300, 25000, next)) * DEG;
+    if (!this.events.tracking?.() && t.pitch <= 1.45)
+      t.pitch = (17 + 32 * close + 30 * smooth(2300, 25000, next)) * DEG;
     this.events.constrain?.(t);
     this.events.zoom(next);
   }
@@ -269,13 +273,13 @@ export class Viewport {
         dy = y - old[1];
       if (!this.drag.moved && Math.abs(dx) + Math.abs(dy) < 2) return;
       this.drag.moved = true;
-      this.interrupt();
+      this.interrupt(this.drag.rotate || this.pointers.size === 2);
       if (this.pointers.size === 2) {
         const [ax, ay] = Array.from(this.pointers.values()).find(p => p !== old);
         const ratio = Math.hypot(ax - old[0], ay - old[1]) / Math.max(5, Math.hypot(ax - x, ay - y));
         this.zoom(clamp(ratio, 0.74, 1.26));
         this.target.yaw += angleDelta(Math.atan2(ay - old[1], ax - old[0]), Math.atan2(ay - y, ax - x));
-        this.pan(dx * 0.5, dy * 0.5);
+        if (!this.events.tracking?.()) this.pan(dx * 0.5, dy * 0.5);
       } else if (this.drag.rotate) {
         this.target.yaw -= dx * 0.006;
         this.target.pitch = clamp(this.target.pitch + dy * 0.004, 0.125, 1.564);

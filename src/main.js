@@ -23,14 +23,15 @@ const packed = {
 };
 
 async function read(path, version = '') {
-  if (path.startsWith('map/')) version = mapVersion;
+  if (path.startsWith('map/') || path.startsWith('people/')) version = mapVersion;
   const url = './data/' + path + (version ? '?v=' + encodeURIComponent(version) : '');
   const response = await fetch(url, { cache: path.endsWith('index.json') ? 'no-cache' : 'default' });
   if (!response.ok) throw new Error('Не загружен файл ' + path + ' (' + response.status + ')');
-  if (Object.hasOwn(packed, path)) {
+  if (Object.hasOwn(packed, path) || path === 'people/surf.bin') {
     const bytes = await new Response(
       response.body.pipeThrough(new DecompressionStream('gzip'))
     ).arrayBuffer();
+    if (path === 'people/surf.bin') return bytes;
     if (packed[path] ? bytes.byteLength !== packed[path] : !bytes.byteLength || bytes.byteLength % 6)
       throw Error('Повреждены данные карты в ' + path);
     if (path === 'map/canopy.bin') return new Int16Array(bytes);
@@ -41,6 +42,17 @@ async function read(path, version = '') {
 
 async function start() {
   const sourceList = read('sources.json');
+  const canvas = $('view');
+  const test = document.createElement('canvas').getContext('webgl2');
+  const debug = test?.getExtension('WEBGL_debug_renderer_info');
+  const cpu =
+    debug && /swiftshader|llvmpipe|software/i.test(test.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+  test?.getExtension('WEBGL_lose_context')?.loseContext();
+  const webgl = canvas.getContext('webgl2', {
+    antialias: !cpu,
+    alpha: false,
+    powerPreference: 'high-performance',
+  });
   const schedule = Promise.all([sourceList, read('forecast/index.json')]).then(([catalogue, manifest]) =>
     readSnapshot(catalogue, manifest, read)
   );
@@ -57,6 +69,7 @@ async function start() {
     canopy,
     catalogue,
     { index, data },
+    people,
   ] = await Promise.all(
     [
       'spots.json',
@@ -71,11 +84,11 @@ async function start() {
       'map/canopy.bin',
     ]
       .map(path => read(path))
-      .concat(sourceList, schedule)
+      .concat(sourceList, schedule, webgl && read('people/surf.bin'))
   );
   const forecast = makeForecast(catalogue, data);
   const spots = rawSpots.map(spot => prepareSpot(spot, depth));
-  const assets = { local, hills, depth, island, relief, shore, edge, cover, canopy };
+  const assets = { local, hills, depth, island, relief, shore, edge, cover, canopy, people };
   const reference = windowFor(index.day);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let now = defaultTime(index.day);
@@ -91,11 +104,13 @@ async function start() {
     t = 0.7,
     lastFrame = null,
     toast;
-  const canvas = $('view');
   $('status').textContent = 'Строим побережье…';
   const actions = {
     redraw,
-    manual() {
+    topEdge: () => ($('stale').hidden ? $('timeline') : $('stale')).getBoundingClientRect().bottom,
+    tracking: () => !world.flat && world.options.follow && !!world.options.shot,
+    manual(orbit) {
+      if (orbit && actions.tracking()) return;
       world.release?.();
       world.options.follow = false;
       activeMode('free');
@@ -113,19 +128,16 @@ async function start() {
     },
     minRange(v) {
       if (outsideCoast(v)) return 4600;
+      if (actions.tracking()) return 2.45;
       const height = world.terrain.height(v.x, v.z);
       return height > 0 ? Math.max(33, height * 4.5) : 7;
     },
-    zoom() {
+    zoom(range) {
+      if (actions.tracking() && range > 32) actions.manual(false);
       redraw();
     },
   };
-  const test = document.createElement('canvas').getContext('webgl2');
-  const debug = test?.getExtension('WEBGL_debug_renderer_info');
-  const cpu =
-    debug && /swiftshader|llvmpipe|software/i.test(test.getParameter(debug.UNMASKED_RENDERER_WEBGL));
-  test?.getExtension('WEBGL_lose_context')?.loseContext();
-  if (canvas.getContext('webgl2', { antialias: !cpu, alpha: false, powerPreference: 'high-performance' })) {
+  if (webgl) {
     world = createWorld(canvas, assets, actions);
   } else {
     const { flatWorld } = await import('./scene/flat.js');
@@ -162,6 +174,9 @@ async function start() {
     photos.open(id);
   };
   let speedTime = 0;
+  let slowMotion = false;
+  let shotStart = 0,
+    shotWeather;
   function setCycle(on) {
     speedTime = 0;
     $('cycle').checked = on;
@@ -192,7 +207,9 @@ async function start() {
     }
     if (!paused && lastFrame !== null) {
       const seconds = Math.min(3, Math.max(0, ms - lastFrame) / 1000);
-      t += seconds;
+      // On a slow renderer keep the push-off, landing and splash visible
+      // in separate frames. The forecast clock still uses real seconds.
+      t += world.options.shot ? Math.min(seconds, 0.093) * (slowMotion ? 0.5 : 1) : seconds;
       if ($('cycle').checked) {
         speedTime += seconds;
         const steps = Math.floor(speedTime / 0.5);
@@ -206,7 +223,9 @@ async function start() {
     lastFrame = ms;
     const wasDirty = dirty;
     dirty = false;
-    const moving = world.draw(ms, t);
+    const wasIsland = world.uniforms.island.value;
+    const moving = world.draw(ms, t, !paused);
+    if (mode === 'free' && wasIsland !== world.uniforms.island.value) showShots();
     // When freely exploring a reef, use the closest station for the detailed
     // displacement field and people. Keep an explicitly opened card pinned.
     const v = controls.view;
@@ -225,10 +244,24 @@ async function start() {
     labels.draw(wasDirty);
     if (!paused || moving || dirty) queue();
   }
+  function showShots() {
+    const localView =
+      mode === 'free'
+        ? !world.uniforms.island.value
+        : ['map', 'coast', 'beach', 'surf', 'wave'].includes(mode);
+    $('surfer-scenes').hidden =
+      world.flat || !localView || !world.options.surfers || !state.light.visible || !state.wave.surfers;
+    $('surfer-shot').value = world.options.shot || '';
+    $('surfer-scenes').dataset.closeup = String(!!world.options.shot);
+    $('slow-motion').hidden = $('replay').hidden = !world.options.shot;
+    $('surfer-shot').options[0].text = world.options.shot ? 'Общий план' : 'Движения сёрфера';
+  }
   function activeMode(name) {
+    world.options.shot = '';
     mode = name;
     for (const b of buttons) b.setAttribute('aria-pressed', String(name === b.dataset.view));
     document.body.dataset.camera = mode;
+    showShots();
   }
   function notify(message) {
     clearTimeout(toast);
@@ -253,6 +286,8 @@ async function start() {
     selector.update(state);
     labels.update(state);
     document.body.dataset.daylight = light.visible ? 'day' : 'night';
+    if (world.options.shot && (!light.visible || !wave.surfers)) preset(mode, true, true);
+    showShots();
     redraw();
   }
   function setTime(next, action) {
@@ -272,7 +307,7 @@ async function start() {
         1240
       );
     } else if (mode === 'wave' || mode === 'surf') {
-      const v = controls.preset(mode, state.wave, world.terrain);
+      const v = cameraView(mode);
       Object.assign(controls.target, { x: v.x, z: v.z });
     }
     if (action !== 'cycle' || now >= reference.end) remember();
@@ -282,12 +317,14 @@ async function start() {
     info.setOpen(show);
     redraw();
   }
+  const cameraView = name =>
+    world.preset?.(name, state.wave) ?? controls.preset(name, state.wave, world.terrain);
   function preset(name, instant = false, keepPanel = false) {
     selector.hide();
     if (!keepPanel) setPanel(false);
     activeMode(name);
     world.options.follow = name === 'wave';
-    const target = controls.preset(name, state.wave, world.terrain);
+    const target = cameraView(name);
     if (instant) controls.jump(target);
     else controls.fly(target, name === 'wave' ? 1620 : 1370);
     remember();
@@ -301,7 +338,9 @@ async function start() {
   function remember() {
     if (!started || $('imagery').open) return;
     const url = new URL(location.href);
-    if (world.options.panel) {
+    if (world.options.shot) {
+      url.hash = state.spot.id + '?shot=' + world.options.shot + '&time=' + now;
+    } else if (world.options.panel) {
       url.hash = state.spot.id + '?time=' + now;
     } else if (['coast', 'beach', 'road', 'surf'].includes(mode)) {
       url.hash = state.spot.id + '?view=' + mode + '&time=' + now;
@@ -316,7 +355,13 @@ async function start() {
     const stamp = Number(params.get('time'));
     if (stamp >= reference.start && stamp <= reference.end) now = stamp;
     const view = params.get('view');
-    if (['coast', 'beach', 'road', 'surf', 'satellite'].includes(view)) {
+    const shot = params.get('shot');
+    if (shot && !world.flat && Array.from($('surfer-shot').options).some(o => o.value === shot)) {
+      id = n;
+      update();
+      if (state.light.visible && state.wave.surfers && world.options.surfers) viewShot(shot);
+      else preset('wave', true);
+    } else if (['coast', 'beach', 'road', 'surf', 'satellite'].includes(view)) {
       id = n;
       update();
       preset(view === 'satellite' ? 'coast' : view, true);
@@ -390,8 +435,41 @@ async function start() {
     if (e.target.checked && world.uniforms.island.value) preset('map');
     redraw();
   };
+  function viewShot(name) {
+    if (!name) return preset(mode);
+    selector.hide();
+    setPanel(false);
+    activeMode(['walk', 'warm', 'enter'].includes(name) ? 'beach' : 'wave');
+    world.shot(name, true, t);
+    shotStart = t;
+    shotWeather = state;
+    lastFrame = null;
+    showShots();
+    remember();
+    redraw();
+  }
+  $('surfer-shot').onchange = e => {
+    viewShot(e.target.value);
+    if (!e.target.matches(':focus-visible')) e.target.blur();
+  };
+  $('slow-motion').onclick = () => {
+    slowMotion = !slowMotion;
+    $('slow-motion').setAttribute('aria-pressed', String(slowMotion));
+    $('slow-motion').title = slowMotion ? 'Вернуть обычную скорость' : 'Замедлить вдвое';
+    redraw();
+  };
+  $('replay').onclick = () => {
+    // Rewind the same person, set and pose, including when the user has
+    // orbited to check the opposite side. A new forecast needs a fresh cue.
+    if (shotWeather !== state) return viewShot(world.options.shot);
+    t = shotStart;
+    lastFrame = null;
+    redraw();
+  };
   $('show-surfers').onchange = e => {
     world.options.surfers = e.target.checked;
+    if (world.options.shot) preset(mode, true);
+    showShots();
     redraw();
   };
   window.addEventListener('keydown', e => {
@@ -405,7 +483,13 @@ async function start() {
       }
       return;
     }
-    if (e.target.tagName === 'INPUT' || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.altKey || e.ctrlKey || e.metaKey)
+      return;
+    if (paused && world.options.shot && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      t += (e.key === 'ArrowRight' ? 1 : -1) / 30;
+      redraw();
+    }
     if (e.code === 'Space') {
       if (e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
       e.preventDefault();
@@ -421,7 +505,8 @@ async function start() {
   });
   window.addEventListener('resize', () => {
     world.resize(innerWidth, innerHeight);
-    if (mode !== 'free' && mode !== 'sun') controls.jump(controls.preset(mode, state.wave, world.terrain));
+    if (world.options.shot) world.shot(world.options.shot, false);
+    else if (mode !== 'free' && mode !== 'sun') controls.jump(cameraView(mode));
     redraw();
   });
   window.addEventListener('hashchange', () => {
@@ -440,6 +525,9 @@ async function start() {
     notify('Графический контекст потерян. Восстанавливаем карту…');
   });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
+  // A direct link to a close-up needs the timeline's actual height
+  // when calculating the initial camera, especially on narrow screens.
+  $('interface').hidden = false;
   if (!readHash()) {
     update();
     preset('map', true);
@@ -448,7 +536,6 @@ async function start() {
   world.draw(performance.now(), t);
   started = true;
   $('loading').hidden = true;
-  $('interface').hidden = false;
   labels.draw(true);
   document.body.dataset.ready = 'true';
   document.fonts.ready.then(redraw);

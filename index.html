@@ -24,28 +24,29 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="./style.css?v=20261225" />
+    <link rel="stylesheet" href="./style.css?v=20261225e" />
     <link rel="stylesheet" href="./imagery.css?v=20261225" />
     <!-- Keep the renderer and its data format together across Pages cache updates. -->
     <script type="importmap">
       {
         "imports": {
           "./src/scene/buildings.js": "./src/scene/buildings.js?v=20261225c",
-          "./src/scene/camera.js": "./src/scene/camera.js?v=20261225c",
+          "./src/scene/camera.js": "./src/scene/camera.js?v=20261225e",
           "./src/scene/common.js": "./src/scene/common.js?v=20261225c",
-          "./src/scene/ground.js": "./src/scene/ground.js?v=20261225c",
-          "./src/scene/landscape.js": "./src/scene/landscape.js?v=20261225c",
+          "./src/scene/ground.js": "./src/scene/ground.js?v=20261225e",
+          "./src/scene/landscape.js": "./src/scene/landscape.js?v=20261225e",
           "./src/scene/light.js": "./src/scene/light.js?v=20261225c",
-          "./src/scene/ocean.js": "./src/scene/ocean.js?v=20261225c",
+          "./src/scene/ocean.js": "./src/scene/ocean.js?v=20261225e",
           "./src/scene/plan.js": "./src/scene/plan.js?v=20261225c",
-          "./src/scene/prefabs.js": "./src/scene/prefabs.js?v=20261225c",
+          "./src/scene/prefabs.js": "./src/scene/prefabs.js?v=20261225e",
+          "./src/scene/surfers.js": "./src/scene/surfers.js?v=20261225e",
           "./src/scene/transport.js": "./src/scene/transport.js?v=20261225c",
-          "./src/scene/world.js": "./src/scene/world.js?v=20261225c",
-          "./src/ui/guide.js": "./src/ui/guide.js?v=20261225d"
+          "./src/scene/world.js": "./src/scene/world.js?v=20261225e",
+          "./src/ui/guide.js": "./src/ui/guide.js?v=20261225e"
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=20261225c"></script>
+    <script type="module" src="./src/main.js?v=20261225e"></script>
   </head>
   <body>
     <main>
@@ -74,6 +75,36 @@
             <i data-icon="map-pin"></i>Споты <span id="total"></span><i data-icon="chevron-down"></i>
           </button>
         </header>
+
+        <div id="surfer-scenes" class="glass" hidden>
+          <label>
+            <i data-icon="surf"></i>
+            <select id="surfer-shot" aria-label="Движения сёрфера">
+              <option value="">Движения сёрфера</option>
+              <option value="walk">Прогулка по пляжу</option>
+              <option value="warm">Разминка</option>
+              <option value="enter">Заход с доской</option>
+              <option value="paddle">Гребля на лайнап</option>
+              <option value="rise">Вставание</option>
+              <option value="ride">Проезд по волне</option>
+              <option value="fall">Падение</option>
+              <option value="jump">Прыжок в воду</option>
+            </select>
+            <i data-icon="chevron-down"></i>
+          </label>
+          <button
+            id="slow-motion"
+            title="Замедлить вдвое"
+            aria-label="Замедлить вдвое"
+            aria-pressed="false"
+            hidden
+          >½×</button>
+          <button id="replay" title="Повторить движение" aria-label="Повторить движение" hidden>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 11a9 9 0 1 1 3 8M3 4v7h7" />
+            </svg>
+          </button>
+        </div>
 
         <section id="timeline" class="glass" aria-label="День и время в Шри-Ланке">
           <div id="dates">
