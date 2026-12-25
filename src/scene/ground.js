@@ -1,21 +1,22 @@
 import * as T from '../../vendor/three/three.module.min.js';
 import { clamp, mix, smooth } from '../geo.js';
-import { common, paint, path, randomSeed, texture, gridTexture, uniform } from './common.js';
+import { common, texture, gridTexture, dataTexture, uniform } from './common.js';
+import { groundPaint } from './plan.js';
+import { sunGL } from './light.js';
 
 const W = 3584,
   H = 2048,
   step = 4;
-import { sunGL } from './light.js';
 
-// Southern edge of the mainland. Keep islands and enclosed water
-// from the 2-D distance field, use these vectors for sub-cell beach detail.
-export function section(x, rings, start = 0) {
+// Southernmost crossing of the mainland, A2 or Coastal Line, for camera targets.
+export function section(x, rings, start = 0, below = Infinity) {
   let top = -Infinity;
   for (const p of rings)
     for (let i = start + 2; i < p.length; i += 2) {
       if (p[i] > x === p[i - 2] > x) continue;
       const k = (x - p[i - 2]) / (p[i] - p[i - 2]);
-      top = Math.max(top, mix(p[i - 1], p[i + 1], k));
+      const z = mix(p[i - 1], p[i + 1], k);
+      if (z < below) top = Math.max(top, z);
     }
   return top;
 }
@@ -36,22 +37,26 @@ function readHeight(grid, x, z) {
   return mix(mix(grid[i], grid[i + 1], fx), mix(grid[i + 449], grid[i + 450], fx), v % 1) / 3;
 }
 
-export function groundData(map, hills, depth, shore) {
+export function groundData(map, hills, depth, shore, { edge, cover, canopy } = {}) {
   const main = map.road.filter(r => r[0] === 3);
-  const edge = new Float32Array(W);
+  const outline = new Float32Array(W);
   const roads = new Float32Array(W),
+    split = new Float32Array(W),
     rail = new Float32Array(W);
-  const pack = new Uint8Array(W * 4);
   for (let i = 0; i < W; i++) {
     const x = i * 4 - 6144 + 2;
     const z = section(x, [map.land[0]]);
-    const scaled = clamp(Math.round((z + 2048) * 16), 0, 65535);
-    pack[i * 4] = Math.floor(scaled / 256);
-    pack[i * 4 + 1] = scaled % 256;
-    pack[i * 4 + 2] = Number.isFinite(z) ? 255 : 0;
-    pack[i * 4 + 3] = 255;
-    edge[i] = scaled / 16 - 2048;
+    outline[i] = z;
     roads[i] = section(x, main, 1);
+    // At both highway bridges the OSM centre lines split into two
+    // carriageways. Follow their midpoint and retain the real separation.
+    if ((x >= -3375 && x <= -2795) || (x >= 2123 && x <= 2540)) {
+      const other = section(x, main, 1, roads[i] - 0.1);
+      if (roads[i] - other < 24) {
+        split[i] = (roads[i] - other) / 2;
+        roads[i] -= split[i];
+      }
+    }
     rail[i] = section(x, map.rail, 1);
   }
   // Short gaps in OSM road segments (e.g. bridge endpoints).
@@ -70,110 +75,128 @@ export function groundData(map, hills, depth, shore) {
       i = Math.floor(u);
     return mix(r[i], r[i + 1], u % 1);
   };
-  const coast = x => lookup(edge, x),
+  // The regional wave front tracks the mainland smoothed over ~100 m,
+  // independently of the precise shore used to place objects and the camera.
+  const broad = outline.map((_, i) => {
+    let level = 0,
+      mass = 0;
+    for (let k = -14; k <= 14; k++) {
+      const z = outline[i + k];
+      if (!Number.isFinite(z)) continue;
+      const weight = 15 - Math.abs(k);
+      level += z * weight;
+      mass += weight;
+    }
+    return mass ? level / mass : 0;
+  });
+  const coast = x => lookup(outline, x),
+    wavefront = x => lookup(broad, x),
     road = x => lookup(roads, x),
+    median = x => lookup(split, x),
     track = x => lookup(rail, x);
-  const distance = (x, z) => {
-    const rough = readDistance(shore, x, z),
-      d = z - coast(x);
-    return mix(rough, d, (1 - smooth(5, 15, Math.abs(d - rough))) * (1 - smooth(23, 45, Math.abs(d))));
-  };
-  const height = (x, z) => {
+  // Pixel centres and the two-column overlap match scripts/map/surfaces.py.
+  // Never project an island into the mainland's one-dimensional profile.
+  function sample(x, z, channel) {
+    const rough = channel ? 0 : readDistance(shore, x, z);
+    if (!edge || Math.abs(rough) >= 31) return rough;
+    let u = (x + 4608) / 1.5,
+      v = (z + 480) / 1.5;
+    const margin = Math.min(u, 7166 - u, v, 640 - v);
+    if (margin < 1) return rough;
+    if (u >= 3583) {
+      u -= 3582;
+      v += 640;
+    }
+    u -= 0.5;
+    v -= 0.5;
+    const i = 4 * (Math.floor(v) * W + Math.floor(u)) + channel,
+      j = i + 4 * W;
+    const value = mix(mix(edge[i], edge[i + 4], u % 1), mix(edge[j], edge[j + 4], u % 1), v % 1);
+    const fine = (value - 128) / (channel ? 127 : 4);
+    return mix(rough, fine, smooth(1, 10, margin) * (1 - smooth(23, 31, Math.abs(rough))));
+  }
+  const distance = (x, z) => sample(x, z, 0);
+  const surface = (x, z) => sample(x, z, 1);
+  function height(x, z) {
     const d = -distance(x, z);
-    const terrace = mix(d * 0.095, 2.25, smooth(16, 28, d));
-    return mix(terrace, Math.max(1.7, readHeight(hills, x, z)), smooth(69, 220, d)) + 0.06;
+    const sand = smooth(0, 0.76, surface(x, z));
+    const berm = mix(2.42 * smooth(-0.2, 9.5, d) + Math.min(0, d * 0.31), Math.min(2.42, d * 0.082), sand);
+    const shelf = mix(berm, 2.52, smooth(19, 34, d));
+    // Low raised platforms at the promontory and the offshore rock.
+    const head = 1 - smooth(44, 99, Math.hypot(x - 1121, z - 256));
+    const islet = 1 - smooth(52, 80, Math.hypot(x - 2286, z - 353));
+    const ridge =
+      islet && 4.38 + 0.81 * Math.sin(x * 0.14 + z * 0.38) + 0.36 * Math.sin(x * 0.32 - z * 0.25);
+    const bank = shelf + (2.9 * head + ridge * islet * (1 - 0.89 * sand)) * smooth(0, 15, d);
+    const inland = Math.max(2.4, readHeight(hills, x, z) - 5);
+    return mix(bank, inland, smooth(56, 184, d)) + 0.055;
+  }
+  return {
+    map,
+    shore,
+    hills,
+    depth,
+    edge,
+    cover,
+    canopy,
+    distance,
+    height,
+    surface,
+    coast,
+    wavefront,
+    road,
+    median,
+    track,
   };
-  const profile = new T.DataTexture(pack, W, 1);
-  profile.magFilter = profile.minFilter = T.LinearFilter;
-  profile.needsUpdate = true;
-  return { map, shore, hills, depth, distance, height, coast, road, track, profile };
 }
 
 export const coastGL = /* glsl */ `
-  uniform sampler2D shoreMap,hillsMap,depthMap,profileMap;
+  uniform sampler2D shoreMap,hillsMap,depthMap,edgeMap,coverMap;
   vec2 groundUV(vec2 p){return (p+vec2(6144.,4608.))/vec2(14336.,8192.);}
   vec2 demUV(vec2 p){return (groundUV(p)*vec2(448.,256.)+.5)/vec2(449.,257.);}
-  float distanceToLand(vec2 p){
-    vec2 uv=groundUV(p);
-    float rough=texture2D(shoreMap,uv).r*510.-128.;
-    vec2 profile=texture2D(profileMap,vec2(uv.x,.5)).rg;
-    float d=p.y-dot(profile,vec2(4080.,15.9375))+2048.;
-    return mix(rough,d,(1.-smoothstep(5.,15.,abs(d-rough)))*(1.-smoothstep(23.,45.,abs(d))));
+  // x: signed metres (positive water). y: rock -1, soil 0, beach +1.
+  vec4 coastDetail(vec2 p){
+    float rough=textureLod(shoreMap,groundUV(p),0.).r*510.-128.;
+    vec2 uv=(p+vec2(4608.,480.))/1.5;
+    vec2 margin=min(uv,vec2(7166.,640.)-uv);
+    float t=smoothstep(1.,10.,min(margin.x,margin.y));
+    if(t==0.)return vec4(rough,0.,0.,0.);
+    if(uv.x>=3583.)uv+=vec2(-3582.,640.);
+    vec4 raw=texture2D(edgeMap,uv/vec2(3584.,1280.));
+    vec2 local=(raw.rg*255.-128.)/vec2(4.,127.);
+    return vec4(mix(rough,local.x,t*(1.-smoothstep(23.,31.,abs(rough)))),t*local.y,t*raw.ba);
   }
-  float groundLevel(vec2 p,float d){
-    float summit = texture2D(hillsMap,demUV(p)).r*85.;
-    float terrace=mix(-d*.095,2.25,smoothstep(16.,28.,-d));
-    return mix(terrace,max(1.7,summit),smoothstep(69.,220.,-d))+.06;
+  vec2 shoreSample(vec2 p){return coastDetail(p).xy;}
+  float distanceToLand(vec2 p){return shoreSample(p).x;}
+  float groundLevel(vec2 p,vec2 shore){
+    float d=-shore.x;
+    float sand=smoothstep(0.,.76,shore.y);
+    float berm=mix(2.42*smoothstep(-.2,9.5,d)+min(0.,d*.31),min(2.42,d*.082),sand);
+    float shelf=mix(berm,2.52,smoothstep(19.,34.,d));
+    float head=1.-smoothstep(44.,99.,length(p-vec2(1121.,256.)));
+    float islet=1.-smoothstep(52.,80.,length(p-vec2(2286.,353.)));
+    float ridge=4.38+.81*sin(dot(p,vec2(.14,.38)))+.36*sin(dot(p,vec2(.32,-.25)));
+    float bank=shelf+(2.9*head+ridge*islet*(1.-.89*sand))*smoothstep(0.,15.,d);
+    float summit=max(2.4,texture2D(hillsMap,demUV(p)).r*85.-5.);
+    return mix(bank,summit,smoothstep(56.,184.,d))+.055;
   }
 `;
 
-function groundPaint(data) {
-  const { map } = data,
-    random = randomSeed(123);
-  const ctx = paint(W, H);
-  ctx.fillStyle = '#8eb35e';
-  ctx.fillRect(0, 0, W, H);
-  ctx.setTransform(0.25, 0, 0, 0.25, 1536, 1152);
-  // Areas of coconut canopy and patches of grass.
-  const greens = ['#91b949', '#bad157', '#8baa43', '#56a052', '#acc95a', '#ced76a', '#7fbc58', '#70a757'];
-  for (let i = 0; i < 14300; i++) {
-    const x = random() * 14336 - 6144,
-      z = random() * 5750 - 4608;
-    const r = 35 + random() * 100;
-    ctx.fillStyle = greens[(random() * greens.length) | 0] + 'aa';
-    ctx.save();
-    ctx.translate(x, z);
-    ctx.rotate(0.55 * random() - 0.275);
-    ctx.fillRect(-r * 0.36, -r * 0.52, r * 0.72, r * 0.91);
-    ctx.restore();
-  }
-  for (const p of map.field) {
-    ctx.fillStyle = '#b9ce65';
-    path(ctx, p);
-    ctx.fill();
-  }
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  for (const p of map.rail) {
-    ctx.lineWidth = 7;
-    ctx.strokeStyle = '#535741';
-    path(ctx, p, 1);
-    ctx.stroke();
-  }
-  for (const p of map.road) {
-    path(ctx, p, 1);
-    ctx.strokeStyle = '#ad9e74';
-    ctx.lineWidth = [0, 5, 8, 15][p[0]];
-    ctx.stroke();
-    ctx.strokeStyle = p[0] === 3 ? '#686b75' : '#e8cb8f';
-    ctx.lineWidth = [0, 3, 6, 11][p[0]];
-    ctx.stroke();
-  }
-  for (const [x, z, w, h, angle] of map.houses) {
-    if (z > data.coast(x) - 160) continue;
-    ctx.save();
-    ctx.translate(x, z);
-    ctx.rotate((angle * Math.PI) / 180);
-    ctx.fillStyle = '#24432e';
-    ctx.fillRect(-w * 0.5 - 3, -h * 0.5 - 4, w + 6, h + 7);
-    ctx.fillStyle = random() > 0.37 ? '#b7643b' : '#c3c0a1';
-    ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
-    ctx.restore();
-  }
-  return ctx;
-}
-
 export function makeGround(data, uniforms) {
-  const ctx = groundPaint(data);
+  const edge = new T.DataTexture(data.edge, 3584, 1280);
+  edge.magFilter = edge.minFilter = T.LinearFilter;
+  edge.needsUpdate = true;
   Object.assign(uniforms, {
-    profileMap: uniform(data.profile),
+    edgeMap: uniform(edge),
+    coverMap: uniform(dataTexture(data.cover, 1792, 1024)),
     shoreMap: uniform(gridTexture(data.shore, W, H)),
     hillsMap: uniform(gridTexture(data.hills, 449, 257)),
     depthMap: uniform(gridTexture(data.depth, 449, 257)),
-    landMap: uniform(texture(ctx.canvas)),
+    landMap: uniform(texture(groundPaint(data))),
   });
   const mat = new T.ShaderMaterial({
     uniforms,
+    side: T.DoubleSide,
     vertexShader:
       coastGL +
       `
@@ -181,9 +204,9 @@ export function makeGround(data, uniforms) {
       varying vec2 vUV;
       void main(){
         vec2 p=(modelMatrix*vec4(position,1.)).xz;
-        float d=distanceToLand(p);
+        vec2 shore=shoreSample(p);
         vUV=groundUV(p);
-        vWorld=vec3(p.x,groundLevel(p,d),p.y);
+        vWorld=vec3(p.x,groundLevel(p,shore)+position.y,p.y);
         gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
       }`,
     fragmentShader:
@@ -196,63 +219,99 @@ export function makeGround(data, uniforms) {
       varying vec2 vUV;
       void main(){
         vec2 p=vWorld.xz;
-        float d=distanceToLand(p);
+        vec4 shore=coastDetail(p);
+        float d=shore.x;
         if(d>1.8)discard;
         vec4 n=texture2D(noiseMap,p*.00142);
         vec4 f=texture2D(noiseMap,p*.019);
         vec4 q=texture2D(noiseMap,p*.00453);
         vec3 base=texture2D(landMap,vUV).rgb;
-        float sandWidth=18.+11.*smoothstep(.15,.83,n.r);
-        vec3 sand=mix(vec3(.918,.648,.416),vec3(1.,.817,.557),smoothstep(-2.,12.,-d+.9*f.a));
-        sand*=.98+.038*q.a+.022*f.a+.018*n.r;
-        float wet=1.-smoothstep(-.05,4.,-d+.8*f.a);
-        sand=mix(sand,vec3(.813,.656,.478),wet*.73);
-        base*=.917+.05*q.r+.081*f.r+.048*q.a+.024*n.a;
-        base=mix(base,sand,smoothstep(-sandWidth-6.,-sandWidth+3.,d+4.*q.r));
+        vec4 grit=texture2D(noiseMap,p*.125);
+        float detail=1.-smoothstep(330.,1060.,length(vWorld-cameraPosition));
+        float veg=texture2D(coverMap,vUV).r;
+        float grass=smoothstep(.19,.62,veg+.22*(f.r-.5)+.2*(q.a-.5));
+        vec3 soil=mix(vec3(.48,.412,.303),vec3(.735,.627,.434),q.r);
+        vec3 green=mix(vec3(.19,.292,.128),vec3(.419,.492,.182),.57*f.a+.43*q.r);
+        vec3 organic=mix(soil,green,grass);
+        base=mix(base,organic,.65*detail*(1.-smoothstep(421.,478.,abs(p.y))));
+        base=mix(base,mix(vec3(.105,.209,.113),vec3(.37,.437,.159),f.r),shore.w*.87);
+        float paved=smoothstep(.34,.48,shore.z);
+        vec3 gravel=mix(vec3(.704,.634,.516),vec3(.453,.422,.349),smoothstep(.68,.92,shore.z));
+        base=mix(base,gravel,paved*detail);
+        base*=.777+.098*q.r+.158*f.r+.083*q.a+.048*n.a+.102*grit.a;
+        float wet=1.-smoothstep(-.12,4.,-d+.95*f.a);
+        vec3 sand=mix(vec3(.719,.574,.425),vec3(.959,.829,.623),smoothstep(.0,10.,-d+1.6*f.a));
+        sand*=.863+.071*q.a+.063*f.a+.044*n.r+.111*grit.r;
+        float wrack=1.-smoothstep(.0,.6,abs(d+5.+.94*n.r+f.a));
+        sand*=1.-.126*wrack*smoothstep(.22,.71,f.r);
+        vec3 stone=mix(vec3(.253,.225,.211),vec3(.457,.378,.299),.62*f.a+.38*q.r);
+        stone*=1.-.31*wet;
+        float grain=(q.r-.5)*.24+(f.r-.5)*.33;
+        base=mix(base,sand,smoothstep(.04,.67,shore.y+grain));
+        base=mix(base,stone,smoothstep(.07,.6,-shore.y-grain));
         vec3 N=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
-        vec3 color=lit(vWorld,N,base)*mix(.972,.875,smoothstep(-30.,-17.,d))+vec3(.09,.15,.19)*wet*day*pow(1.-sat(dot(N,normalize(cameraPosition-vWorld))),2.);
+        N=normalize(mix(N,vec3(0.,1.,0.),.43)+vec3(grit.g-.5,0.,grit.b-.5)*.084*detail);
+        vec3 color=lit(vWorld,N,base)+vec3(.1,.13,.15)*wet*day*pow(1.-sat(dot(N,normalize(cameraPosition-vWorld))),2.);
         gl_FragColor=vec4(atm(color,vWorld),1.);
       }`,
   });
   const root = new T.Group();
-  // Local tiles keep a continuous beach profile without drawing the
-  // whole coastline at close range. Grid vertices follow the same heights
-  // used by the road and the buildings.
   const tiles = new Map();
-  function tile(depth, dx, dz) {
-    const key = [depth, dx, dz].join('-');
-    if (!tiles.has(key)) {
-      tiles.set(key, new T.PlaneGeometry(512, depth, 512 / dx, depth / dz).rotateX(-Math.PI / 2));
+  // A one-cell vertical skirt closes the seam between neighbouring levels.
+  function tile(depth, spacing) {
+    const key = depth + '/' + spacing;
+    if (tiles.has(key)) return tiles.get(key);
+    const nx = Math.round(256 / spacing),
+      nz = Math.round(depth / spacing);
+    const geo = new T.PlaneGeometry(256, depth, nx + 2, nz + 2).rotateX(-Math.PI / 2);
+    const position = geo.getAttribute('position');
+    for (let j = -1; j <= nz + 1; j++) {
+      for (let i = -1; i <= nx + 1; i++) {
+        const border = i < 0 || j < 0 || i > nx || j > nz;
+        position.setXYZ(
+          (j + 1) * (nx + 3) + i + 1,
+          clamp(i, 0, nx) * spacing - 128,
+          border ? -4 : 0,
+          clamp(j, 0, nz) * spacing - depth / 2
+        );
+      }
     }
-    return tiles.get(key);
+    tiles.set(key, geo);
+    return geo;
   }
-  for (let i = 0; i < 28; i++) {
-    const x = i * 512 - 5888;
-    for (const [a, b, dz] of [
-      [-4608, -768, 96],
-      [-768, -384, 24],
-      [-384, 0, 8],
-      [0, 384, 4],
-      [384, 768, 24],
-      [768, 3584, 128],
+  for (let i = 0; i < (W * 4) / 256; i++) {
+    const x = i * 256 - 6016;
+    for (const [a, b, step] of [
+      [-4608, -1024, 32],
+      [-1024, -512, 8],
+      [-512, -256, 2],
+      [-256, 0, 2],
+      [0, 256, 2],
+      [256, 512, 2],
+      [512, 1024, 8],
+      [1024, 3584, 32],
     ]) {
-      const dx = a === 0 || a === -384 ? 4 : a === -768 || a === 384 ? 16 : 32;
-      const full = tile(b - a, dx, dz),
-        far = tile(b - a, Math.max(16, dx), Math.max(16, dz));
-      const mesh = new T.Mesh(far, mat);
+      const mesh = new T.Mesh(tile(b - a, 16), mat);
       mesh.renderOrder = -8;
-      mesh.position.set(x, 0, (b + a) * 0.5);
-      mesh.userData = { x, z: (b + a) / 2, offset: Math.hypot(256, (b - a) * 0.5), full, far };
+      mesh.position.set(x, 0, (a + b) / 2);
+      mesh.userData = { step, depth: b - a };
       root.add(mesh);
     }
   }
   function update(v) {
     for (const mesh of root.children) {
-      const { x, z, offset, full, far } = mesh.userData;
-      const d = Math.hypot(x - v.x, z - v.z) - offset;
+      const { depth, step } = mesh.userData;
+      const { x, z } = mesh.position;
+      const d = Math.hypot(
+        Math.max(0, Math.abs(x - v.x) - 128),
+        Math.max(0, Math.abs(z - v.z) - depth / 2)
+      );
       mesh.visible = d < v.range * 3.35 + 594;
-      mesh.geometry = d + v.range * 0.67 < 315 ? full : far;
+      if (!mesh.visible) continue;
+      const metric = d + v.range * 0.54;
+      const spacing = metric < 182 ? 2 : metric < 470 ? 4 : metric < 2050 ? 8 : 16;
+      mesh.geometry = tile(depth, Math.max(step, spacing));
     }
   }
-  return { root, ctx, update };
+  return { root, update };
 }

@@ -15,7 +15,9 @@ export function paint(width, height) {
   const el = document.createElement('canvas');
   el.width = width;
   el.height = height;
-  return el.getContext('2d', { alpha: false });
+  // Rasterize the static map once on the CPU. Reading back tens of
+  // thousands of tiny shapes from a GPU canvas stalls the WebGL upload.
+  return el.getContext('2d', { alpha: false, willReadFrequently: true });
 }
 export function texture(source) {
   const t = new T.CanvasTexture(source);
@@ -24,7 +26,7 @@ export function texture(source) {
   return t;
 }
 
-function dataTexture(data, w, h, format = T.RGBAFormat) {
+export function dataTexture(data, w, h, format = T.RGBAFormat) {
   const t = new T.DataTexture(data, w, h, format);
   t.magFilter = T.LinearFilter;
   t.minFilter = T.LinearMipmapLinearFilter;

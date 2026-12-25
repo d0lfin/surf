@@ -12,14 +12,27 @@ import { panel } from './ui/panel.js';
 import { guide } from './ui/guide.js';
 import { windLayer } from './ui/wind.js';
 import { markers, spotSelector } from './ui/locations.js';
+import { imagery } from './ui/imagery.js';
+
+const packed = {
+  'map/shore.bin': 3584 * 2048,
+  'map/edge.bin': 3584 * 1280 * 4,
+  'map/cover.bin': 1792 * 1024 * 4,
+  'map/canopy.bin': 0,
+};
 
 async function read(path, version = '') {
+  if (path.startsWith('map/')) version = '20261225';
   const url = './data/' + path + (version ? '?v=' + encodeURIComponent(version) : '');
   const response = await fetch(url, { cache: path.endsWith('index.json') ? 'no-cache' : 'default' });
   if (!response.ok) throw new Error('Не загружен файл ' + path + ' (' + response.status + ')');
-  if (path === 'map/shore.bin') {
-    const bytes = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    if (bytes.byteLength !== 3584 * 2048) throw Error('Размер маски берега не совпадает с сеткой');
+  if (Object.hasOwn(packed, path)) {
+    const bytes = await new Response(
+      response.body.pipeThrough(new DecompressionStream('gzip'))
+    ).arrayBuffer();
+    if (packed[path] ? bytes.byteLength !== packed[path] : !bytes.byteLength || bytes.byteLength % 6)
+      throw Error('Повреждены данные карты в ' + path);
+    if (path === 'map/canopy.bin') return new Int16Array(bytes);
     return new Uint8Array(bytes);
   }
   return path.endsWith('.json') ? response.json() : new Uint8Array(await response.arrayBuffer());
@@ -30,7 +43,20 @@ async function start() {
   const schedule = Promise.all([sourceList, read('forecast/index.json')]).then(([catalogue, manifest]) =>
     readSnapshot(catalogue, manifest, read)
   );
-  const [rawSpots, local, hills, depth, island, relief, shore, catalogue, { index, data }] = await Promise.all(
+  const [
+    rawSpots,
+    local,
+    hills,
+    depth,
+    island,
+    relief,
+    shore,
+    edge,
+    cover,
+    canopy,
+    catalogue,
+    { index, data },
+  ] = await Promise.all(
     [
       'spots.json',
       'map/local.json',
@@ -39,13 +65,16 @@ async function start() {
       'map/island.json',
       'map/relief.bin',
       'map/shore.bin',
+      'map/edge.bin',
+      'map/cover.bin',
+      'map/canopy.bin',
     ]
       .map(path => read(path))
       .concat(sourceList, schedule)
   );
   const forecast = makeForecast(catalogue, data);
   const spots = rawSpots.map(spot => prepareSpot(spot, depth));
-  const assets = { local, hills, depth, island, relief, shore };
+  const assets = { local, hills, depth, island, relief, shore, edge, cover, canopy };
   const reference = windowFor(index.day);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let now = defaultTime(index.day);
@@ -92,7 +121,8 @@ async function start() {
   };
   const test = document.createElement('canvas').getContext('webgl2');
   const debug = test?.getExtension('WEBGL_debug_renderer_info');
-  const cpu = debug && /swiftshader|llvmpipe|software/i.test(test.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+  const cpu =
+    debug && /swiftshader|llvmpipe|software/i.test(test.getParameter(debug.UNMASKED_RENDERER_WEBGL));
   test?.getExtension('WEBGL_lose_context')?.loseContext();
   if (canvas.getContext('webgl2', { antialias: !cpu, alpha: false, powerPreference: 'high-performance' })) {
     world = createWorld(canvas, assets, actions);
@@ -115,6 +145,21 @@ async function start() {
   });
   const selector = spotSelector(spots, choose);
   const wind = windLayer(world);
+  const photos = imagery(world, spots, read, n => {
+    lastFrame = null;
+    if (n !== undefined) {
+      id = n;
+      update();
+      preset('coast', true);
+    } else {
+      remember();
+      redraw();
+    }
+  });
+  $('open-images').onclick = $('satellite').onclick = () => {
+    selector.hide();
+    photos.open(id);
+  };
   let speedTime = 0;
   function setCycle(on) {
     speedTime = 0;
@@ -135,7 +180,7 @@ async function start() {
   }
   function loop(ms) {
     request = 0;
-    if (document.hidden) return;
+    if (document.hidden || $('imagery').open) return;
     if (world.busy?.()) {
       queue();
       return;
@@ -253,10 +298,12 @@ async function start() {
     preset('wave', instant, true);
   }
   function remember() {
-    if (!started) return;
+    if (!started || $('imagery').open) return;
     const url = new URL(location.href);
     if (world.options.panel) {
       url.hash = state.spot.id + '?time=' + now;
+    } else if (['coast', 'beach', 'road', 'surf'].includes(mode)) {
+      url.hash = state.spot.id + '?view=' + mode + '&time=' + now;
     } else url.hash = '';
     if (url.href !== location.href) history.replaceState(null, '', url);
   }
@@ -264,9 +311,16 @@ async function start() {
     const [key, search] = location.hash.slice(1).split('?');
     const n = spots.findIndex(s => s.id === key);
     if (n === -1) return false;
-    const stamp = Number(new URLSearchParams(search).get('time'));
+    const params = new URLSearchParams(search);
+    const stamp = Number(params.get('time'));
     if (stamp >= reference.start && stamp <= reference.end) now = stamp;
-    choose(n, !started);
+    const view = params.get('view');
+    if (['coast', 'beach', 'road', 'surf', 'satellite'].includes(view)) {
+      id = n;
+      update();
+      preset(view === 'satellite' ? 'coast' : view, true);
+      if (view === 'satellite') photos.open(n, params.get('date'));
+    } else choose(n, !started);
     return true;
   }
   function pause(on) {
@@ -340,7 +394,7 @@ async function start() {
     redraw();
   };
   window.addEventListener('keydown', e => {
-    if ($('guide').open) return;
+    if ($('guide').open || $('imagery').open) return;
     if (e.key === 'Escape') {
       if (hidden) clean(false);
       else if (!$('layer-list').hidden || !$('spot-list').hidden) selector.hide();
@@ -370,6 +424,7 @@ async function start() {
     redraw();
   });
   window.addEventListener('hashchange', () => {
+    if ($('imagery').open && !location.hash.includes('view=satellite')) $('imagery').close();
     if (!readHash()) preset('map');
   });
   document.addEventListener('visibilitychange', () => {

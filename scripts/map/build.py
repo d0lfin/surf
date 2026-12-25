@@ -3,48 +3,30 @@
 import argparse
 import gzip
 import json
-import math
 from pathlib import Path
 
 import numpy as np
 import shapely as sh
 from extract import read_osm
+from layout import buildings, compact, detail_layers, ll, proj
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely import LineString, MultiLineString, Polygon, box
+from surfaces import build_surfaces
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument(
-    "data", type=Path, help="Directory with lk.osm.pbf, gmrt.txt and *.hgt.gz"
-)
+parser.add_argument("data", type=Path, help="Directory with lk.osm.pbf, gmrt.txt and *.hgt.gz")
 parser.add_argument(
     "--out", type=Path, default=Path(__file__).resolve().parents[2] / "data" / "map"
+)
+parser.add_argument(
+    "--local",
+    action="store_true",
+    help="Only update the district and imagery, leaving national relief, hills and depths unchanged",
 )
 args = parser.parse_args()
 src, out = args.data, args.out
 out.mkdir(exist_ok=True, parents=True)
-with (src / "gmrt.txt").open() as grid:
-    meta = dict(grid.readline().lower().split() for _ in range(6))
-    z = np.loadtxt(grid)[::-1]
-if z.shape != (int(meta["nrows"]), int(meta["ncols"])) or np.any(
-    z == float(meta["nodata_value"])
-):
-    raise ValueError("Incomplete depth data in gmrt.txt")
 D = read_osm(src / "lk.osm.pbf")
-A = math.radians(22)
-c, s = math.cos(A), math.sin(A)
-
-
-def proj(lon, lat):
-    x, y = (np.array(lon) - 80.362) * 110710, (5.9735 - np.array(lat)) * 110586
-    return c * x + s * y, c * y - s * x
-
-
-def ll(x, y):
-    return (80.362 + (c * x - s * y) / 110710, 5.9735 - (s * x + c * y) / 110586)
-
-
-def compact(coords, scale=1):
-    return np.rint(np.array(coords) * scale).astype(int).reshape(-1).tolist()
 
 
 def dump(path, d):
@@ -52,9 +34,7 @@ def dump(path, d):
         json.dump(d, f, ensure_ascii=False, separators=(",", ":"))
 
 
-lines = sorted(
-    sh.line_merge(MultiLineString(D["coast"])).geoms, key=lambda t: -t.length
-)
+lines = sorted(sh.line_merge(MultiLineString(D["coast"])).geoms, key=lambda t: -t.length)
 polys = [
     sh.make_valid(Polygon(l))
     for l in lines
@@ -70,11 +50,11 @@ for p in polys:
         if g.geom_type == "Polygon":
             rings.append(compact(g.simplify(0.00022).exterior.coords, 1e5))
 print(len(rings), sum(len(r) for r in rings))
-dump("island.json", {"scale": 100000, "rings": rings})
+if not args.local:
+    dump("island.json", {"scale": 100000, "rings": rings})
 # Keep only the Ahangama district, in the same east/south projection as src/geo.js
 B = box(-6144, -4608, 8192, 3584)
 C = box(-5300, -3200, 6500, 1024)
-G = box(-4200, -1400, 5800, 550)
 
 
 def polygons(p, b=B, tol=2):
@@ -137,32 +117,21 @@ for k in ("road", "rail"):
             if g.length > 10 and g.geom_type == "LineString":
                 result.append([w] + compact(g.simplify(1 if w == 3 else 3).coords))
     m[k] = result
-m["houses"] = []
-for path, levels in D["house"]:
-    if len(path) < 4 or not (80.32 < path[0][0] < 80.424 and path[0][1] < 6.001):
-        continue
-    p = sh.transform(Polygon(path), proj, interleaved=False)
-    if not G.contains(p.centroid) or p.area < 16 or p.area > 2100:
-        continue
-    rect = p.minimum_rotated_rectangle
-    if rect.geom_type != "Polygon":
-        continue
-    coords = np.array(rect.exterior.coords)
-    a, b = coords[1] - coords[0]
-    ang = math.degrees(math.atan2(b, a))
-    w, h = [round(np.linalg.norm(d)) for d in np.diff(coords, axis=0)[:2]]
-    m["houses"].append(
-        [
-            round(rect.centroid.x),
-            round(rect.centroid.y),
-            w,
-            h,
-            round(ang) % 180,
-            int(levels) if levels and levels.isdigit() else 0,
-        ]
-    )
+traces = detail_layers(m, D)
+buildings(m, D, src, traces)
+build_surfaces(m, src, out)
 print({k: len(v) for k, v in m.items()})
 dump("local.json", m)
+
+
+if args.local:
+    raise SystemExit(0)
+
+with (src / "gmrt.txt").open() as grid:
+    meta = dict(grid.readline().lower().split() for _ in range(6))
+    z = np.loadtxt(grid)[::-1]
+if z.shape != (int(meta["nrows"]), int(meta["ncols"])) or np.any(z == float(meta["nodata_value"])):
+    raise ValueError("Incomplete depth data in gmrt.txt")
 
 
 # Terrain samples are numerical data, in row-major order. Grid coordinates refer
@@ -171,9 +140,7 @@ def dem(lons, lats):
     out = np.zeros(lons.shape)
     for la in range(5, 10):
         for lo in range(79, 82):
-            indices = np.where(
-                (lons >= lo) & (lons < lo + 1) & (lats >= la) & (lats < la + 1)
-            )
+            indices = np.where((lons >= lo) & (lons < lo + 1) & (lats >= la) & (lats < la + 1))
             t = src / f"N{la:02d}E{lo:03d}.hgt.gz"
             if not indices[0].size or (la, lo) == (5, 79):
                 continue

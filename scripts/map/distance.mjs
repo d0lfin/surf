@@ -35,8 +35,9 @@ function fill(ring, land) {
 }
 map.land.forEach(r => fill(r, 1));
 map.water.forEach(r => fill(r, 0));
+map.lakeIslands.forEach(r => fill(r, 1));
 // Two directional chamfer sweeps. One encoded unit is two metres, negative
-// on land. ±1 m at the shore is resolved with vector intersections at runtime.
+// on land. The high resolution edge.bin field takes over near the strand.
 const dist = new Uint16Array(W * H).fill(1536);
 for (const s of [1, -1]) {
   const stride = s * W;

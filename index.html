@@ -24,8 +24,9 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="./style.css" />
-    <script type="module" src="./src/main.js"></script>
+    <link rel="stylesheet" href="./style.css?v=20261225" />
+    <link rel="stylesheet" href="./imagery.css?v=20261225" />
+    <script type="module" src="./src/main.js?v=20261225"></script>
   </head>
   <body>
     <main>
@@ -57,11 +58,23 @@
 
         <section id="timeline" class="glass" aria-label="День и время в Шри-Ланке">
           <div id="dates">
-            <button type="button" class="arrow" id="prev" title="Предыдущий день" aria-label="Предыдущий день">
+            <button
+              type="button"
+              class="arrow"
+              id="prev"
+              title="Предыдущий день"
+              aria-label="Предыдущий день"
+            >
               <i data-icon="chevron-left"></i>
             </button>
             <div id="day-track" role="group" aria-label="Выбор дня"></div>
-            <button type="button" class="arrow" id="next" title="Следующий день" aria-label="Следующий день">
+            <button
+              type="button"
+              class="arrow"
+              id="next"
+              title="Следующий день"
+              aria-label="Следующий день"
+            >
               <i data-icon="chevron-right"></i>
             </button>
           </div>
@@ -112,8 +125,20 @@
             <i data-icon="info"></i>
           </button>
         </div>
+        <button
+          id="satellite"
+          class="glass"
+          aria-label="Сравнить со спутниковыми снимками"
+          aria-haspopup="dialog"
+          title="Спутниковые снимки"
+        >
+          <i data-icon="satellite"></i><span>Спутник</span>
+        </button>
         <section id="layer-list" class="glass popover" hidden aria-label="Слои карты">
           <h2>Слои карты</h2>
+          <button id="open-images" aria-haspopup="dialog">
+            <i data-icon="satellite"></i>Сравнить со спутником<i data-icon="chevron-right"></i>
+          </button>
           <label
             ><i data-icon="map-pin"></i>Названия спотов<input id="show-spots" type="checkbox" checked
           /></label>
@@ -154,8 +179,12 @@
             </svg>
           </button>
           <div class="glass controls zoom">
-            <button id="closer" aria-label="Приблизить" title="Приблизить (+)"><i data-icon="plus"></i></button>
-            <button id="farther" aria-label="Отдалить" title="Отдалить (−)"><i data-icon="minus"></i></button>
+            <button id="closer" aria-label="Приблизить" title="Приблизить (+)">
+              <i data-icon="plus"></i>
+            </button>
+            <button id="farther" aria-label="Отдалить" title="Отдалить (−)">
+              <i data-icon="minus"></i>
+            </button>
           </div>
         </div>
 
@@ -164,10 +193,20 @@
             <button id="details-toggle" aria-expanded="true" aria-controls="panel-body">
               <span id="pin-name"></span><i data-icon="chevron-up"></i>
             </button>
-            <button id="share" class="icon-button" aria-label="Скопировать ссылку" title="Скопировать ссылку">
+            <button
+              id="share"
+              class="icon-button"
+              aria-label="Скопировать ссылку"
+              title="Скопировать ссылку"
+            >
               <i data-icon="link"></i>
             </button>
-            <button id="close-panel" class="icon-button" aria-label="Закрыть карточку" title="Закрыть карточку">
+            <button
+              id="close-panel"
+              class="icon-button"
+              aria-label="Закрыть карточку"
+              title="Закрыть карточку"
+            >
               <i data-icon="x"></i>
             </button>
           </div>
@@ -177,7 +216,9 @@
         </aside>
 
         <button id="readout" title="Открыть прогноз для этого спота">
-          <span class="spot-heading"><span id="readout-title"></span><i data-icon="chevron-right"></i></span>
+          <span class="spot-heading"
+            ><span id="readout-title"></span><i data-icon="chevron-right"></i
+          ></span>
           <span id="conditions"></span>
         </button>
         <div id="solar">
@@ -185,17 +226,23 @@
             <button id="rise" title="Показать восход"><i data-icon="sunrise"></i><span></span></button>
             <button id="set" title="Показать закат"><i data-icon="sunset"></i><span></span></button>
           </div>
-          <button id="credits">© OpenStreetMap · GMRT · Open-Meteo</button>
+          <button id="credits" title="Источники карты и прогноза">
+            © OpenStreetMap · Open-Meteo · Источники
+          </button>
         </div>
         <nav class="glass" id="presets" aria-label="Ракурс">
           <button data-view="island" title="Вся Шри-Ланка (1)">
             <i data-icon="earth"></i><span>Остров</span>
           </button>
-          <button data-view="map" title="Карта спотов (2)"><i data-icon="map"></i><span>Карта</span></button>
+          <button data-view="map" title="Карта спотов (2)">
+            <i data-icon="map"></i><span>Карта</span>
+          </button>
           <button data-view="coast" title="Вид с высоты (3)">
             <i data-icon="binoculars"></i><span>С высоты</span>
           </button>
-          <button data-view="beach" title="На пляже (4)"><i data-icon="tree-palm"></i><span>Пляж</span></button>
+          <button data-view="beach" title="На пляже (4)">
+            <i data-icon="tree-palm"></i><span>Пляж</span>
+          </button>
           <button data-view="road" title="Матара-роуд (5)">
             <i data-icon="bus-front"></i><span>Дорога</span>
           </button>
@@ -208,10 +255,70 @@
         </nav>
         <div id="notice" role="status" hidden></div>
       </div>
-      <button id="restore" class="glass" title="Показать интерфейс (H)" aria-label="Показать интерфейс" hidden>
+      <button
+        id="restore"
+        class="glass"
+        title="Показать интерфейс (H)"
+        aria-label="Показать интерфейс"
+        hidden
+      >
         <i data-icon="shrink"></i>
       </button>
     </main>
+    <dialog id="imagery" aria-labelledby="image-title">
+      <div class="image-head">
+        <h2 id="image-title"><i data-icon="satellite"></i>Спутниковые снимки</h2>
+        <div class="image-picker">
+          <button id="image-back" aria-label="Предыдущий спот"><i data-icon="chevron-left"></i></button>
+          <label
+            ><select id="image-spot" aria-label="Спот на снимке"></select
+            ><i data-icon="chevron-down"></i
+          ></label>
+          <button id="image-next" aria-label="Следующий спот"><i data-icon="chevron-right"></i></button>
+        </div>
+        <button class="icon-button" id="close-imagery" aria-label="Закрыть снимки" autofocus>
+          <i data-icon="x"></i>
+        </button>
+      </div>
+      <div id="image-stage">
+        <canvas id="image-model" aria-label="Вид модели побережья сверху"></canvas>
+        <canvas id="image-photo" aria-label="Спутниковый снимок побережья в естественных цветах"></canvas>
+        <span class="image-tag image-left">Sentinel-2 · 10 м</span>
+        <span class="image-tag image-right">Модель</span>
+        <span id="image-scale"></span>
+        <div id="image-divider" aria-hidden="true">
+          <span><i data-icon="chevron-left"></i><i data-icon="chevron-right"></i></span>
+        </div>
+        <input
+          id="image-split"
+          aria-label="Доля снимка слева, справа модель"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value="50"
+        />
+        <button id="image-zoom"><i data-icon="plus"></i><span>Ближе</span></button>
+        <span id="image-status" role="status" hidden></span>
+      </div>
+      <div class="image-info">
+        <div id="image-dates" role="group" aria-label="Дата съёмки Sentinel-2"></div>
+        <p id="image-note" aria-live="polite"></p>
+        <div class="image-ref">
+          <div>
+            <strong>Детальный снимок · 0,5 м</strong>
+            <span>WorldView-2 · 10 февраля 2024 · Esri / Vantor</span>
+          </div>
+          <a id="image-reference" target="_blank" rel="noopener noreferrer"
+            >Открыть в Esri<i data-icon="arrow-up-right"></i
+          ></a>
+        </div>
+        <footer>
+          <span>Contains modified Copernicus Sentinel data (2024, 2026)</span>
+          <button id="image-coast">К побережью<i data-icon="arrow-right"></i></button>
+        </footer>
+      </div>
+    </dialog>
     <dialog id="guide" class="glass" aria-labelledby="guide-title">
       <div class="guide-head">
         <h2 id="guide-title">О карте</h2>

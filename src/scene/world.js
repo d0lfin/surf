@@ -1,5 +1,6 @@
 import * as T from '../../vendor/three/three.module.min.js';
 import { DEG, ROT, smooth, clamp } from '../geo.js';
+import { solarPosition } from '../sun.js';
 import { noiseTile, sky, uniform } from './common.js';
 import { groundData, makeGround } from './ground.js';
 import { shoreCache, dissolve } from './cache.js';
@@ -21,7 +22,8 @@ export function createWorld(canvas, assets, events) {
   });
   const gl = renderer.getContext();
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
-  const software = ext && /swiftshader|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
+  const software =
+    ext && /swiftshader|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
   const low = software || matchMedia('(max-width: 720px)').matches;
   const scene = new T.Scene();
   const base = new T.Scene();
@@ -53,9 +55,9 @@ export function createWorld(canvas, assets, events) {
     current = preservePhase(current, w, lastTime);
     sea.setWaves(w, weather, stations, terrain);
   }
-  const terrain = groundData(assets.local, assets.hills, assets.depth, assets.shore);
+  const terrain = groundData(assets.local, assets.hills, assets.depth, assets.shore, assets);
   const ground = makeGround(terrain, u);
-  const buildings = landscape(terrain, ground.ctx, u, low);
+  const buildings = landscape(terrain, u, low);
   let country;
   base.add(ground.root, buildings.root);
   const skyMesh = sky(u);
@@ -91,8 +93,10 @@ export function createWorld(canvas, assets, events) {
     renderer.setSize(w, h, false);
     u.px.value = (ratio * height) / (2 * Math.tan(43 * 0.5 * DEG));
   }
-  let daylit = true;
+  let daylit = true,
+    lighting;
   function sunlight(s, weather) {
+    lighting = [s, weather];
     daylit = s.visible;
     cache.refresh();
     u.cloud.value = (weather.cloud ?? 25) / 100;
@@ -204,7 +208,51 @@ export function createWorld(canvas, assets, events) {
     }
     return moving;
   }
+  // Render the actual geometry, straight down and at a fixed daylight
+  // setting. Only the comparison canvas changes, never the active camera.
+  function overhead(canvas, frame) {
+    const { x, z, width, height } = frame;
+    const w = canvas.width,
+      h = canvas.height;
+    const d = height / 0.788;
+    const v = { x, z, range: d, pitch: Math.PI / 2, yaw: 0 };
+    const camera = new T.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 1, d + 500);
+    camera.position.set(x, d, z);
+    camera.rotation.x = -Math.PI / 2;
+    camera.updateMatrixWorld();
+    const target = new T.WebGLRenderTarget(w, h);
+    const previous = lighting;
+    const saved = [u.island, u.range, u.spotDetail, u.showReef].map(u => u.value);
+    try {
+      sunlight({ ...solarPosition(Date.UTC(2026, 10, 30, 5, 17)), visible: true }, { cloud: 12 });
+      u.range.value = d;
+      u.island.value = u.spotDetail.value = u.showReef.value = 0;
+      buildings.root.visible = ground.root.visible = sea.mesh.visible = true;
+      buildings.update(camera, v, lastTime);
+      ground.update(v);
+      sea.detail(v, false);
+      sunMap.update(buildings.staticRoot, v, false);
+      renderer.setRenderTarget(target);
+      renderer.clear();
+      renderer.render(base, camera);
+      renderer.render(sea.mesh, camera);
+      const pixels = new Uint8Array(w * h * 4);
+      renderer.readRenderTargetPixels(target, 0, 0, w, h, pixels);
+      const ctx = canvas.getContext('2d');
+      const image = ctx.createImageData(w, h);
+      for (let j = 0; j < h; j++) {
+        image.data.set(pixels.subarray(j * w * 4, (j + 1) * w * 4), (h - 1 - j) * w * 4);
+      }
+      ctx.putImageData(image, 0, 0);
+    } finally {
+      renderer.setRenderTarget(null);
+      target.dispose();
+      [u.island.value, u.range.value, u.spotDetail.value, u.showReef.value] = saved;
+      sunlight(...previous);
+    }
+  }
   return {
+    overhead,
     busy,
     terrain,
     resize,

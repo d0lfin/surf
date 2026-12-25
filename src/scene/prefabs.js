@@ -6,7 +6,7 @@ import { RIDER_HEIGHT } from '../break.js';
 
 const PI = Math.PI,
   tau = 2 * PI,
-  { sin, cos, sqrt, floor, abs, hypot } = Math;
+  { sin, cos, sqrt, abs, hypot } = Math;
 const mix = (a, b, t) => a + (b - a) * t;
 
 const sub = (a, b) => a.map((v, i) => v - b[i]),
@@ -20,7 +20,6 @@ function rand() {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
   return seed / 4294967296;
 }
-const pick = a => a[floor(rand() * a.length)];
 const colorCache = new Map();
 function rgb(c) {
   if (typeof c !== 'string') return c;
@@ -55,7 +54,11 @@ function quad(a, b, c, d, col) {
 function box(x, y, z, w, h, d, col, yaw = 0) {
   let c = cos(yaw),
     s = sin(yaw),
-    P = (i, j, k) => [x + (i * w * c + k * d * s) * 0.5, y + j * h * 0.5, z + (k * d * c - i * w * s) * 0.5];
+    P = (i, j, k) => [
+      x + (i * w * c + k * d * s) * 0.5,
+      y + j * h * 0.5,
+      z + (k * d * c - i * w * s) * 0.5,
+    ];
   let a = P(-1, 1, -1),
     b = P(1, 1, -1),
     e = P(1, 1, 1),
@@ -146,383 +149,7 @@ function ball(x, y, z, rx, ry, rz, col, detail = 0) {
   const p = a => [x + rx * a[0], y + ry * a[1], z + rz * a[2]];
   for (let [a, b, c] of ico[detail ? 1 : 0]) tri(p(a), p(b), p(c), col);
 }
-function architecture(kind, seed, detail) {
-  function R() {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  }
-  const pick = a => a[Math.floor(R() * a.length)];
-  const plaster = [
-    '#fff3d4',
-    '#fff2dd',
-    '#ffedc5',
-    '#f8e6d3',
-    '#ffe8cb',
-    '#fcf5e9',
-    '#ffce78',
-    '#f7a16d',
-    '#98d5bd',
-    '#bde5dd',
-    '#f0cd9d',
-  ];
-  const clay = [
-    '#c96037',
-    '#d65d31',
-    '#e78147',
-    '#d6653c',
-    '#e8754f',
-    '#b85034',
-    '#c85136',
-    '#bc553d',
-    '#c35835',
-    '#bddee0',
-    '#619697',
-  ];
-  const trim = ['#27827a', '#32706d', '#457877', '#875731', '#8a4333', '#2e7165', '#386080', '#517967'];
-  const wood = '#81432a',
-    dark = '#542e23',
-    rail = '#a65d37',
-    chalk = '#fff2d6',
-    tea = '#308b7b',
-    glass = '#23404a';
-  const base = 0;
-  function local(x, z) {
-    const p = (u, v, w) => [x + u, base + v, z + w];
-    function B(u, v, t, w, h, d, c) {
-      box(x + u, base + v, z + t, w, h, d, c);
-    }
-    function line(a, b, r, c, n = 4) {
-      beam(p(...a), p(...b), r, c, n);
-    }
-    function Q(a, b, c, d, col) {
-      quad(p(...a), p(...b), p(...c), p(...d), col);
-    }
-    function T(a, b, c, col) {
-      tri(p(...a), p(...b), p(...c), col);
-    }
-    // Vertical rectangles facing one of the four walls.
-    function front(u, v, t, w, h, c, side = 1) {
-      let l = u - (w / 2) * side,
-        r = u + (w / 2) * side,
-        a = v - h / 2,
-        b = v + h / 2;
-      Q([l, a, t], [r, a, t], [r, b, t], [l, b, t], c);
-    }
-    function side(u, v, t, w, h, c, s = 1) {
-      let l = t + (w / 2) * s,
-        r = t - (w / 2) * s,
-        a = v - h / 2,
-        b = v + h / 2;
-      Q([u, a, l], [u, a, r], [u, b, r], [u, b, l], c);
-    }
-    function hip(w, d, y, h, c, level) {
-      const r = Math.max(0.15, w - d * 0.82);
-      function shape(a) {
-        const X = w + (r - w) * a,
-          Z = d * (1 - a),
-          Y = y + h * a;
-        return [
-          [-X, Y, Z],
-          [X, Y, Z],
-          [X, Y, -Z],
-          [-X, Y, -Z],
-        ];
-      }
-      const foot = shape(0),
-        tip = shape(1);
-      const n = level > 1 ? 12 : 1;
-      for (let j = 0; j < n; j++) {
-        const a = shape(j / n),
-          b = shape((j + 1) / n);
-        for (let i = 0; i < 4; i++) {
-          let k = (i + 1) % 4;
-          let col = level > 1 ? ['#d76639', '#db703e', '#e57643', '#da6639'][j % 4] : c;
-          if (i % 2 && j === n - 1) T(a[i], a[k], b[i], col);
-          else Q(a[i], a[k], b[k], b[i], col);
-        }
-      }
-      if (level > 1) {
-        for (let i = 0; i < 4; i++) line(foot[i], tip[i], 0.115, '#ef8d52', 6);
-        line(tip[0], tip[1], 0.13, '#ec8754', 6);
-      }
-      if (level > 0) B(0, y - 0.075, 0, 2 * w, 0.15, 2 * d, level === 1 ? '#904735' : dark);
-      else {
-        for (let i = 0; i < 4; i++) {
-          let a = foot[i],
-            b = foot[(i + 1) % 4];
-          Q([a[0], y - 0.14, a[2]], [b[0], y - 0.14, b[2]], b, a, '#854537');
-        }
-        Q(foot[3], foot[2], foot[1], foot[0], wood);
-      }
-    }
-    function deck(w, d, y, upstand, c) {
-      B(0, y, 0, 2 * w, 0.22, 2 * d, c);
-      const h = y + upstand;
-      for (let s of [-1, 1]) {
-        front(0, y + (upstand + 0.11) / 2, s * d, 2 * w, upstand - 0.11, c, s);
-        side(s * w, y + (upstand + 0.11) / 2, 0, 2 * d, upstand - 0.11, c, s);
-        Q([-w, h, d * s], [w, h, d * s], [w, h, (d - 0.13) * s], [-w, h, (d - 0.13) * s], chalk);
-        Q([w * s, h, d], [(w - 0.13) * s, h, d], [(w - 0.13) * s, h, -d], [w * s, h, -d], chalk);
-      }
-    }
-    function shade(u, y, t, w, d, h, col, s = 1) {
-      let l = u - (s * w) / 2,
-        r = u + (s * w) / 2,
-        e = t + d * s;
-      Q([l, y - h, e], [r, y - h, e], [r, y, t], [l, y, t], col);
-      front(u, y - h - 0.075, e, w, 0.15, col, s);
-      T([l, y, t], [l, y - h, t], [l, y - h, e], col);
-      T([r, y, t], [r, y - h, e], [r, y - h, t], col);
-    }
-    function sash(u, v, t, w, h, c, s, level, isDoor = false) {
-      front(u, v, t + s * 0.025, w, h, c, s);
-      if (!level) return;
-      const ww = w * 0.78,
-        hh = isDoor ? h * 0.52 : h * 0.84,
-        y = v + (isDoor ? h * 0.15 : 0);
-      front(u, y, t + s * 0.045, ww, hh, glass, s);
-      front(u, y, t + s * 0.06, 0.07, hh, c, s);
-      if (level > 1) {
-        front(u, y + 0.12, t + s * 0.065, ww, 0.065, c, s);
-        if (!isDoor) {
-          B(u, v - h / 2 - 0.025, t + s * 0.09, w + 0.28, 0.08, 0.23, '#e1ba86');
-          for (let k of [-1, 1]) {
-            B(u + k * w * 0.67, v, t + s * 0.07, w * 0.29, h, 0.095, c);
-            for (let yy of [-0.47, 0.47])
-              front(u + k * w * 0.67, v + yy, t + s * 0.131, w * 0.27, 0.07, '#22665c', s);
-          }
-        }
-      }
-    }
-    return { p, B, Q, T, line, front, side, hip, deck, shade, sash };
-  }
-  function guesthouse() {
-    const x = 0,
-      z = 0;
-    const { p, B, Q, line, side, hip, sash } = local(x, z);
-    B(0, 0.14, 0, 14.4, 0.28, 9.3, '#e8c799');
-    B(0, 0.07, 4.87, 8.5, 0.14, 0.53, '#dcac77');
-    B(0, 3.54, -1.05, 14, 6.6, 6.9, chalk);
-    B(0, 3.58, 0, 14.32, 0.32, 9.28, '#f6dfb4');
-    B(0, 3.76, 0, 14.38, 0.075, 9.32, wood);
-    B(0, 6.87, 0, 14.08, 0.14, 9.06, wood);
-    hip(7.84, 5.25, 7.03, 2.4, '#e2733b', 2);
-    // Glazed doors, louvred teak shutters and deep shaded first-floor arcade.
-    for (let s of [-1, 1]) {
-      const t = s === 1 ? 2.4 : -4.5;
-      for (let u of [-5.25, -1.75, 1.75, 5.25]) {
-        sash(u, 1.65, t, 1.62, 2.74, tea, s, 2, true);
-        if (s === 1) sash(u, 5.12, t, 1.55, 2.61, tea, s, 2, true);
-        else sash(u, 5.38, t, 1.55, 1.79, tea, s, 2);
-      }
-      for (let v of [1.95, 5.34])
-        for (let t of [-2.7, 0.48]) {
-          side(7.02 * s, v, t, 1.34, 1.84, tea, s);
-          side(7.04 * s, v, t, 1.13, 1.61, glass, s);
-          side(7.055 * s, v, t, 0.082, 1.6, tea, s);
-          for (let j of [-1, 1]) B(s * 7.07, v, t + j * 0.91, 0.11, 1.82, 0.4, tea);
-          B(7.1 * s, v - 0.96, t, 0.23, 0.09, 1.75, '#dfbe93');
-        }
-    }
-    for (let i = 0; i <= 4; i++) {
-      let u = -6.8 + 3.4 * i;
-      B(u, 1.86, 4.26, 0.39, 3.2, 0.41, chalk);
-      B(u, 0.52, 4.26, 0.53, 0.52, 0.52, '#f7e5c1');
-      B(u, 2.78, 4.26, 0.51, 0.15, 0.5, '#fff0d3');
-      B(u, 5.3, 4.23, 0.17, 3.12, 0.17, wood);
-      for (let s of [-1, 1]) {
-        if ((i === 0 && s === -1) || (i === 4 && s === 1)) continue;
-        line([u, 6.21, 4.23], [u + s * 0.63, 6.82, 4.23], 0.065, wood);
-        Q([u, 2.52, 4.47], [u + s * 0.36, 2.96, 4.47], [u + s * 0.72, 3.28, 4.47], [u, 3.28, 4.47], chalk);
-        Q([u, 3.28, 4.47], [u + s * 1.7, 3.28, 4.47], [u + s * 1.7, 3.46, 4.47], [u, 3.46, 4.47], chalk);
-      }
-      if (i === 4) continue;
-      for (let j = 1; j < 11; j++) B(u + (j * 3.4) / 11, 4.22, 4.3, 0.055, 0.92, 0.065, rail);
-      line([u + 1.7, 6.79, 3.5], [u + 1.7, 6.15, 3.5], 0.022, dark);
-      ball(...p(u + 1.7, 6.0, 3.5), 0.26, 0.32, 0.26, '#ffb84e');
-      B(u + 1.7, 0.97, 3.57, 1.34, 0.12, 0.76, '#b9743d');
-      B(u + 1.7, 0.58, 3.57, 0.14, 0.78, 0.14, wood);
-      for (let j of [-1, 1]) {
-        B(u + 1.7 + j * 0.96, 0.67, 3.6, 0.47, 0.12, 0.57, rail);
-        B(u + 1.7 + j * 1.16, 0.85, 3.6, 0.08, 1.1, 0.56, wood);
-        B(u + 1.7 + j * 0.76, 0.45, 3.6, 0.07, 0.37, 0.45, wood);
-      }
-    }
-    B(0, 4.68, 4.3, 14.1, 0.12, 0.16, rail);
-    B(0, 3.97, 4.3, 14, 0.095, 0.11, rail);
-    for (let s of [-1, 1]) {
-      B(6.88 * s, 4.68, 3.35, 0.17, 0.12, 2.06, wood);
-      for (let j = 1; j < 6; j++) B(6.88 * s, 4.2, 2.45 + j * 0.3, 0.055, 0.9, 0.08, rail);
-      // Bougainvillea planted on the two ends of the arcade.
-      line([7.24 * s, 0.1, 4.28], [7.17 * s, 3.94, 4.6], 0.11, wood);
-      for (let i = 0; i < 10; i++) {
-        const u = (7.1 + 0.63 * (R() - 0.55) - Math.max(0, i - 5) * 0.4) * s,
-          y = 1 + i * 0.36 + 0.45 * R(),
-          t = 4.48 + 0.38 * R();
-        ball(...p(u, y, t), 0.61, 0.62, 0.48, pick(['#2c7d43', '#3b8446', '#548842']));
-        ball(
-          ...p(u + s * 0.13, y + 0.22, t + 0.25),
-          0.49,
-          0.4,
-          0.43,
-          pick(['#ef2956', '#ea1245', '#ff516a', '#c41d48'])
-        );
-      }
-    }
-  }
-  function surfShop() {
-    const x = 0,
-      z = 0;
-    const { p, B, Q, T, line, front, side, shade, sash } = local(x, z);
-    B(0, 0.09, 0, 11.7, 0.18, 8, '#976445');
-    B(0, 1.76, -1.3, 11.4, 3.24, 5.18, wood);
-    for (let i = 0; i < 32; i++)
-      front(-5.52 + i * 0.356, 1.66, -3.902, 0.327, 2.88, ['#a36139', '#92552d', '#aa6e42'][i % 3], -1);
-    sash(0, 1.31, -3.937, 1.4, 2.4, '#236c65', -1, 1, true);
-    for (let k of [-1, 1]) sash(k * 3.32, 1.8, -3.93, 2.48, 1.34, '#ebc689', -1, 1);
-    shade(0, 2.88, -3.91, 3, 0.9, 0.42, '#e89440', -1);
-    for (let k of [-1, 1]) {
-      side(5.714 * k, 1.7, -1.3, 4.91, 2.97, '#9b6540', k);
-      for (let j = 0; j < 15; j++)
-        side(5.736 * k, 1.72, -3.53 + j * 0.32, 0.24, 3.05, pick(['#bd8051', '#815137', '#ad734f']), k);
-      side(5.76 * k, 1.89, -1.52, 1.98, 1.38, dark, k);
-      T([5.7 * k, 3.17, -4.1], [5.7 * k, 3.17, 4.1], [5.7 * k, 4.9, 0], rail);
-      for (let j = 0; j < 14; j++) {
-        let u = -6.28 + 0.9 * j;
-        Q(
-          [u, 3.18, 4.55 * k],
-          [u + 0.9, 3.18, 4.55 * k],
-          [u + 0.9, 4.92, 0],
-          [u, 4.92, 0],
-          pick(['#37b6b4', '#54c7c3', '#71c6bc', '#58bdb9'])
-        );
-        line([u, 3.18, 4.55 * k], [u, 4.92, 0], 0.035, '#91d8c8');
-      }
-      B(0, 3.1, k * 4.48, 12.58, 0.17, 0.14, dark);
-      for (let s of [-1, 1]) line([6.29 * s, 3.18, k * 4.55], [6.29 * s, 4.92, 0], 0.1, '#b9713f');
-    }
-    B(0, 4.94, 0, 12.65, 0.12, 0.22, '#43a79d');
-    for (let i = 0; i < 4; i++) {
-      let u = -5.58 + i * 3.72;
-      B(u, 1.66, 3.77, 0.16, 3.02, 0.16, '#a16a42');
-      if (i === 3) continue;
-      front(u + 1.86, 1.61, 1.32, 3.25, 2.85, '#302f2c');
-      B(u + 1.86, 1.11, 1.76, 3.64, 0.15, 0.69, '#d9a660');
-      line([u + 1.86, 3.42, 3.15], [u + 1.86, 2.87, 3.15], 0.021, dark);
-      ball(...p(u + 1.86, 2.72, 3.15), 0.19, 0.25, 0.19, '#ffbf6a');
-      if (i > 0)
-        for (let k = 0; k < 4; k++) {
-          let a = u + 0.49 + k * 0.87;
-          B(a, 0.75, 2.49, 0.46, 0.12, 0.45, '#eda949');
-          B(a, 0.45, 2.49, 0.13, 0.61, 0.13, wood);
-        }
-    }
-    B(-3, 0.26, 4.07, 5.62, 0.12, 0.41, wood);
-    B(-3, 1.6, 3.85, 5.68, 0.14, 0.13, wood);
-    // Six boards with a parallel wood stringer and a coloured nose.
-    for (let i = 0; i < 6; i++) {
-      let u = -5.22 + i * 0.89,
-        h = 2.21 + 0.53 * R(),
-        c = ['#fc9e21', '#fff5dc', '#44bddb', '#ffe3aa', '#e9402c', '#fcd348'][i];
-      const P = (t, off) => [u + off + 0.12 * t, 0.29 + t * h, 4.21 - 0.29 * t];
-      let f = [0, 0.1, 0.26, 0.56, 0.78, 0.9, 1],
-        w = [0.13, 0.24, 0.31, 0.32, 0.26, 0.19, 0.026];
-      for (let j = 0; j < 6; j++) {
-        const a = f[j],
-          b = f[j + 1];
-        Q(P(a, -w[j]), P(a, w[j]), P(b, w[j + 1]), P(b, -w[j + 1]), j === 5 && i % 2 ? '#128b90' : c);
-      }
-      line([u, 0.29, 4.23], [u + 0.12, 0.29 + h, 3.94], 0.013, '#c79764');
-    }
-  }
-  function home(x, z, w, d, shop, near) {
-    const { p, B, Q, front, side, hip, deck, shade, sash } = local(x, z);
-    const flat = kind === 'flat';
-    const levels = flat ? 2 : 1;
-    const h = levels * 3.22 + 0.14,
-      wall = pick(plaster),
-      frames = pick(trim),
-      roof = pick(clay);
-    const veranda = shop && R() < 0.55,
-      l = near ? 1 : 0;
-    let u = w * 0.5,
-      t = d * 0.5;
-    B(0, h * 0.5 - 0.69, 0, w, h + 1.38, d, wall);
-    if (flat) {
-      deck(u + 0.23, t + 0.24, h, 0.52, wall);
-      if (R() < 0.66) {
-        B(-u * 0.4, h + 0.94, -t * 0.45, 2.6, 1.76, 2, wall);
-        if (near) B(-u * 0.4, h + 1.84, -t * 0.45, 2.85, 0.17, 2.24, chalk);
-      }
-      if (near || R() < 0.4) lineTank();
-      function lineTank() {
-        beam(p(u * 0.45, h + 0.09, -0.9), p(u * 0.45, h + 1.48, -0.9), 0.77, '#333a3f', near ? 8 : 5);
-      }
-    } else hip(u + 0.61, t + 0.64, h, 1.33 + R() * 0.93, roof, l);
-    for (let s of [1, -1]) {
-      if (!near && !shop && s < 0) continue;
-      let door = R() < 0.5 ? 1 : -1;
-      for (let j = 0; j < levels; j++) {
-        const y = j * 3.22;
-        for (let k of [-1, 0, 1]) {
-          const isDoor = k === door && (j === 0 || (veranda && s > 0));
-          sash(
-            k * u * 0.61,
-            y + (isDoor ? 1.26 : 1.75),
-            t * s,
-            isDoor ? 1.27 : 1.49,
-            isDoor ? 2.43 : 1.46,
-            frames,
-            s,
-            l,
-            isDoor
-          );
-          if (near && !isDoor) {
-            for (let edge of [-1, 1])
-              front(k * u * 0.61 + edge * 0.94, y + 1.75, t * s + 0.055 * s, 0.28, 1.46, frames, s);
-            B(k * u * 0.61, y + 0.96, t * s + 0.086 * s, 1.76, 0.11, 0.21, '#e1c9a0');
-          }
-        }
-        if (near || j === 0)
-          for (let k of [-1, 1]) {
-            side((u + 0.03) * s, y + 1.82, t * 0.5 * k, 1.42, 1.34, frames, s);
-            if (near) {
-              side((u + 0.05) * s, y + 1.82, t * 0.5 * k, 1.22, 1.14, glass, s);
-              side((u + 0.07) * s, y + 1.82, t * 0.5 * k, 0.08, 1.14, frames, s);
-            }
-          }
-        if (j > 0 && !veranda) front(0, y, t * s + 0.035 * s, w, 0.16, chalk, s);
-      }
-      if (near) front(0, 0.12, t * s + 0.035 * s, w, 0.24, '#ae8662', s);
-      if (shop && s > 0) {
-        if (veranda) {
-          B(0, 3.02, t + 0.61, w + 0.19, 0.23, 1.47, flat ? chalk : wood);
-          for (let i of [-1, 0, 1]) B(i * (u - 0.18), 1.37, t + 1.11, 0.22, 3.11, 0.22, flat ? chalk : wood);
-          if (levels > 1) {
-            B(0, 4.04, t + 1.21, w, 0.12, 0.14, wood);
-            for (let i = 0; i <= (near ? 12 : 4); i++) {
-              let k = i / (near ? 12 : 4);
-              if (near) B((k - 0.5) * w, 3.57, t + 1.21, 0.085, 0.93, 0.1, wood);
-              else front((k - 0.5) * w, 3.57, t + 1.21, 0.12, 0.95, wood);
-            }
-          }
-        } else {
-          const c = pick(['#ffb832', '#31a69e', '#e95333', '#368c96', '#288c72']);
-          shade(0, 2.77, t + 0.04, w - 0.24, 1.21, 0.44, c, s);
-          if (near && R() < 0.67)
-            for (let i = 0; i < 6; i++) {
-              const l = -u + 0.13 + ((w - 0.24) * i) / 6,
-                r = l + (w - 0.24) / 12;
-              Q([l, 2.35, t + 1.25], [r, 2.35, t + 1.25], [r, 2.79, t + 0.04], [l, 2.79, t + 0.04], chalk);
-            }
-        }
-      }
-    }
-  }
-  if (kind === 'villa') guesthouse();
-  else if (kind === 'boards') surfShop();
-  else home(0, 0, 10, 8, true, detail > 0);
-}
+
 function ahangamaPropFrame(x, y, z, dir) {
   const p = (u, v, w) => [x + dir * u, y + v, z + dir * w];
   const b = (u, v, w, l, h, d, c) => box(...p(u, v, w), l, h, d, c);
@@ -776,7 +403,8 @@ function outrigger(x, y, z) {
       point(0, 0),
     ];
     const paint = [dark, blue, gold, wood, '#287588', '#194561', '#3d8491', wood, gold, blue, dark];
-    if (last) for (let i = 0; i < paint.length; i++) quad(last[i], row[i], row[i + 1], last[i + 1], paint[i]);
+    if (last)
+      for (let i = 0; i < paint.length; i++) quad(last[i], row[i], row[i + 1], last[i + 1], paint[i]);
     last = row;
   }
   for (const u of [-1.85, 0, 1.95]) b(u, 0.51, 0, 0.281, 0.071, u === 0 ? 0.735 : 0.656, '#c5854b');
@@ -813,7 +441,11 @@ function palm(x, y, z, h, detail = 1, leanX = undefined, leanZ = undefined) {
       : ['#765847', '#956f55', '#ae8a6c', '#b48d68', '#927454'];
   const levels = detail === 0 ? [0, 1] : detail === 1 ? [0, 0.16, 0.64, 1] : [0, 0.065, 0.3, 0.62, 0.91, 1];
   const radii =
-    detail === 0 ? [1.6, 0.89] : detail === 1 ? [1.63, 1.08, 0.89, 0.82] : [1.82, 1.18, 1, 0.87, 0.79, 1.08];
+    detail === 0
+      ? [1.6, 0.89]
+      : detail === 1
+        ? [1.63, 1.08, 0.89, 0.82]
+        : [1.82, 1.18, 1, 0.87, 0.79, 1.08];
   const sides = detail === 0 ? 3 : detail === 1 ? 4 : 5;
   let last;
   for (let j = 0; j < levels.length; j++) {
@@ -890,7 +522,27 @@ function palm(x, y, z, h, detail = 1, leanX = undefined, leanZ = undefined) {
       tri(joint, tip, right, colors[1]);
       continue;
     }
-    const parts = detail === 2 ? 5 : 3;
+    if (detail === 2) {
+      // Separate pinnae follow the curved rib instead of a solid fan.
+      const count = 18;
+      for (let j = 0; j < count; j++) {
+        const t = j / count,
+          next = (j + 1) / count;
+        const a = point(t),
+          b = point(next);
+        for (const side of [-1, 1]) {
+          const sw = side * (0.87 + rand() * 0.43);
+          const tip = point(t + 0.027, sw, 0.074 + 0.052 * rand());
+          const fan = point(next, sw * 0.84, 0.058 + 0.032 * rand());
+          tip[1] -= 0.28 * rand();
+          const col = rgb(colors[side > 0 ? 1 : 0]).map(c => c * (0.78 + 0.24 * rand()));
+          tri(a, b, tip, col);
+          tri(b, tip, fan, col);
+        }
+      }
+      continue;
+    }
+    const parts = 4;
     const rib = Array.from({ length: parts + 1 }, (_, j) => point(j / parts));
     for (let k = 0; k < 2; k++) {
       const s = k === 0 ? 1 : -1,
@@ -898,7 +550,7 @@ function palm(x, y, z, h, detail = 1, leanX = undefined, leanZ = undefined) {
       for (let j = 0; j < parts; j++) {
         const p = rib[j],
           q = rib[j + 1];
-        const e = j === 0 ? p : point(j / parts, s, detail === 2 ? 0.098 + 0.022 * rand() : 0.091);
+        const e = j === 0 ? p : point(j / parts, s, 0.091);
         const f = j === parts - 1 ? q : point((j + 1) / parts, s, 0.044 + 0.021 * rand());
         if (j > 0) k === 0 ? tri(p, e, q, col) : tri(p, q, e, col);
         if (j < parts - 1) k === 0 ? tri(e, f, q, col) : tri(e, q, f, col);
@@ -947,14 +599,47 @@ function palm(x, y, z, h, detail = 1, leanX = undefined, leanZ = undefined) {
   }
 }
 
+// Irregular, overlapping foliage clusters. Each surface patch has the
+// same displaced corners as its neighbours and a fringe of leaf sprays.
+function crown(x, y, z, rx, ry, rz, col, detail) {
+  const phase = tau * rand();
+  const base = rgb(col);
+  const project = ([a, b, c]) => {
+    const r = 0.98 + 0.128 * sin(phase + 8 * a - 5 * b * c) + 0.075 * cos(9 * c - 3 * b);
+    return [x + rx * a * r, y + ry * b * r, z + rz * c * r];
+  };
+  for (const face of ico[detail > 1 ? 1 : 0]) {
+    const pts = face.map(project);
+    const tone = 0.76 + 0.24 * rand() + 0.145 * face[0][1];
+    tri(...pts, scale(base, tone));
+    if (!detail) continue;
+    const normal = unit(add(add(face[0], face[1]), face[2]));
+    const p = project(normal),
+      q = blend(pts[0], pts[1], 0.46);
+    const reach = 0.13 + 0.21 * rand();
+    const tip = [
+      p[0] + rx * normal[0] * reach,
+      p[1] + ry * (normal[1] * reach - 0.127 * rand()),
+      p[2] + rz * normal[2] * reach,
+    ];
+    const mid = blend(p, pts[2], 0.49);
+    tri(q, tip, mid, scale(base, tone + 0.21));
+    if (detail > 1) {
+      const end = blend(tip, pts[1], -0.16);
+      tri(pts[0], end, p, scale(base, tone + 0.12));
+      tri(end, mid, pts[1], scale(base, tone + 0.25));
+    }
+  }
+}
+
 // Rounded mango, taller jackfruit and broad umbrella-shaped shade trees.
 function leafy(x, y, z, h, detail = 1) {
   const palette = [
-    ['#216d48', '#328647', '#51a04a', '#78b743'],
-    ['#205f4c', '#277d5a', '#389159', '#65a949'],
-    ['#376e37', '#578d35', '#76a837', '#a6bf44'],
-    ['#196253', '#247c5b', '#449b5b', '#6aaa52'],
-    ['#296b40', '#398346', '#519a3d', '#81b637'],
+    ['#214c30', '#336131', '#528037', '#84a440'],
+    ['#1e4534', '#256343', '#357543', '#62923b'],
+    ['#3e5e2e', '#53712c', '#788d37', '#a0a749'],
+    ['#224a34', '#2e6241', '#4b7e47', '#71944e'],
+    ['#284b2e', '#3d6430', '#597a34', '#899c3d'],
   ][Math.floor(rand() * 5)];
   const kind = Math.floor(rand() * 3),
     r = h * [0.39, 0.295, 0.52][kind] * (0.9 + 0.2 * rand());
@@ -965,24 +650,33 @@ function leafy(x, y, z, h, detail = 1) {
     cz = z + Math.cos(a) * h * 0.05;
   const wood = rand() < 0.5 ? '#835b40' : '#795440';
   if (!detail) {
-    beam([x, y - 0.08, z], [cx, cy, cz], h * 0.041, wood, 3);
-    ball(cx, cy, cz, r, ry, r * 0.93, palette[1 + Math.floor(rand() * 2)]);
+    beam([x, y - 0.08, z], [cx, cy, cz], h * 0.025, wood, 3);
+    crown(cx, cy, cz, r, ry, r * 0.93, palette[1 + Math.floor(rand() * 2)], 0);
     return;
   }
-  beam([x, y - 0.1, z], [cx, cy, cz], h * 0.04, wood, detail === 2 ? 5 : 4);
-  ball(cx, cy, cz, r * 0.83, ry, r * 0.76, palette[2]);
-  const count = detail === 1 ? 2 : 5;
+  beam([x, y - 0.31, z], [cx, cy, cz], h * 0.022, wood, detail === 2 ? 5 : 4);
+  crown(cx, cy, cz, r * 0.83, ry, r * 0.76, palette[2], detail);
+  const count = detail === 1 ? 4 : 7;
   for (let j = 0; j < count; j++) {
     const ang = a + (j * Math.PI * 2) / count + 0.34 * rand();
     const scale = 0.53 + 0.23 * rand(),
       bx = cx + Math.cos(ang) * r * 0.58,
       bz = cz + Math.sin(ang) * r * 0.58;
     const by = cy - (0.04 + 0.48 * rand()) * ry;
-    if (detail === 2 && j % 2 === 0) beam([cx, cy - ry * 0.98, cz], [bx, by, bz], h * 0.022, wood, 3);
-    ball(bx, by, bz, r * scale, ry * scale, r * scale * 0.94, palette[j === 0 ? 1 : Math.floor(rand() * 3)]);
+    if (detail === 2 && j % 2 === 0) beam([cx, cy - ry * 0.98, cz], [bx, by, bz], h * 0.014, wood, 3);
+    crown(
+      bx,
+      by,
+      bz,
+      r * scale,
+      ry * scale,
+      r * scale * 0.94,
+      palette[j === 0 ? 1 : Math.floor(rand() * 3)],
+      detail === 2 && j % 2 === 0 ? 2 : 1
+    );
   }
   if (detail === 2)
-    ball(cx + r * 0.2, cy + ry * 0.51, cz + r * 0.17, r * 0.57, ry * 0.55, r * 0.57, palette[3]);
+    crown(cx + r * 0.2, cy + ry * 0.51, cz + r * 0.17, r * 0.57, ry * 0.55, r * 0.57, palette[3], 2);
 }
 
 function bush(x, y, z, h, detail = 1) {
@@ -990,7 +684,7 @@ function bush(x, y, z, h, detail = 1) {
     a = rand() * Math.PI * 2;
   if (detail === 0 || hue < 0.37) {
     const c = ['#397f41', '#6ea937', '#287a50', '#80b340', '#579936'][Math.floor(rand() * 5)];
-    ball(x, y + h * 0.38, z, h * (0.65 + 0.54 * rand()), h * 0.62, h * (0.6 + 0.3 * rand()), c);
+    crown(x, y + h * 0.38, z, h * (0.65 + 0.54 * rand()), h * 0.62, h * (0.6 + 0.3 * rand()), c, 1);
     return;
   }
   // Splayed, folded banana leaves with a raised midrib.
@@ -1065,7 +759,8 @@ function makeAhangamaFigure(pose, i) {
 
   if (pose !== 'walk') {
     // A pinched tail, full middle rails, curved nose and a pair of deck bands.
-    const board = (u, v, w) => (carry ? [u * length * 0.5, 1.005 - w, 0.291 + v] : [u * length * 0.5, v, w]);
+    const board = (u, v, w) =>
+      carry ? [u * length * 0.5, 1.005 - w, 0.291 + v] : [u * length * 0.5, v, w];
     const sections = [
       [-1, 0.089, 0.129],
       [-0.83, 0.202, 0.093],
@@ -1091,7 +786,13 @@ function makeAhangamaFigure(pose, i) {
       [0.57, 0.685, 0.276, 0.236, 0.104, 0.129],
       [0.722, 0.768, 0.223, 0.207, 0.137, 0.147],
     ]) {
-      Q(board(a, h + 0.006, -w), board(a, h + 0.006, w), board(b, k + 0.006, v), board(b, k + 0.006, -v), trim);
+      Q(
+        board(a, h + 0.006, -w),
+        board(a, h + 0.006, w),
+        board(b, k + 0.006, v),
+        board(b, k + 0.006, -v),
+        trim
+      );
     }
     if (carry) {
       for (const s of [-1, 1])
@@ -1228,65 +929,102 @@ function makeAhangamaFigure(pose, i) {
 // At a distance each roof or canopy covers just a few pixels. Preserve
 // the same silhouette and palette without tessellating window frames.
 function distant(kind, variant) {
-  if (kind === 'palm' || kind === 'tree') {
-    const y = kind === 'palm' ? 12.4 : 7.1,
-      r = kind === 'palm' ? 4.06 : 5.35,
-      h = kind === 'palm' ? 2.31 : 4.15;
-    const c = ['#36804c', '#71aa3e', '#277754', '#61a257'][variant % 4];
-    const top = [0, y + h, 0],
-      bottom = [0, y - h * 0.8, 0];
-    const vertices = [
-      [-r, y, 0],
-      [0, y + 1, -r],
-      [r, y, 0],
-      [0.5, y - 1, r],
-    ];
-    for (let i = 0; i < 4; i++) {
-      const a = vertices[i],
-        b = vertices[(i + 1) % 4];
-      tri(a, b, top, c);
-      tri(a, b, bottom, c);
+  const c = ['#417343', '#628437', '#306746', '#578345', '#3e763c'][variant];
+  if (kind === 'palm') {
+    // Even at district scale keep the radial silhouette of a coconut palm.
+    const tip = [0.71, 12.8, 0.3];
+    for (let i = 0; i < 7; i++) {
+      const a = i * 2.39,
+        u = cos(a),
+        v = sin(a);
+      const left = [u * 2.75 - v * 1.14, 14.4, v * 2.75 + u * 1.14];
+      const right = [u * 2.75 + v * 1.14, 14.4, v * 2.75 - u * 1.14];
+      tri(tip, left, right, c);
+      tri(left, right, [5 * u, 11 + i * 0.32, 5 * v], i % 2 ? '#749245' : c);
     }
-    tri([-0.68, 0, 0], [0.68, 0, 0], [0, y, 0], '#81513c');
+    tri([-0.57, -0.1, 0], [0.57, -0.1, 0], tip, '#674d39');
     return;
   }
-  const clay = ['#dd6938', '#cd5633', '#e9794a', '#c75639', '#58aaa5', '#dc6435'];
-  const wall = variant === 3 ? '#e7c49b' : '#f9e3be';
-  const y = kind === 'flat' ? 6.62 : 3.34,
-    w = 5.39,
-    d = 4.18;
-  const roof = kind === 'flat' ? '#ffeed3' : clay[variant % 6];
-  const a = [-w, y, d],
-    b = [w, y, d],
-    c = [w, y, -d],
-    e = [-w, y, -d];
-  const l = [-1.6, y + 1.86, 0],
-    r = [1.6, y + 1.86, 0];
-  const low = p => [p[0], -2, p[2]];
-  if (kind === 'flat') quad(a, b, c, e, roof);
-  else {
-    quad(a, b, r, l, roof);
-    quad(c, e, l, r, roof);
-    tri(a, e, l, roof);
-    tri(b, c, r, roof);
+  const r = 4.36 + 0.76 * rand();
+  const top = [0.94, 11.07, 0],
+    bottom = [0, 3.8, 0];
+  const rim = Array.from({ length: 6 }, (_, i) => [
+    r * cos((i * tau) / 6),
+    6.85 + 1.9 * rand(),
+    0.92 * r * sin((i * tau) / 6),
+  ]);
+  for (let i = 0; i < 6; i++) {
+    const a = rim[i],
+      b = rim[(i + 1) % 6];
+    tri(a, b, top, c);
+    tri(a, b, bottom, '#235237');
   }
-  for (const [u, v] of [
-    [a, b],
-    [b, c],
-    [c, e],
-    [e, a],
-  ])
-    quad(u, v, low(v), low(u), wall);
+  tri([-0.62, 0, 0], [0.62, 0, 0], top, '#604533');
 }
 
-function granite() {
-  const tint = pick(['#655851', '#75645a', '#5a5050', '#595454', '#8a7563', '#504850']);
-  for (const triad of ico[0]) {
-    const pts = triad.map(([x, y, z]) => [x - 0.17 * y, y - 0.19 * z + 0.11 * x, z + 0.09 * x]);
-    const k = 0.95 + rand() * 0.1;
+// Low, contiguous outcrops on the exposed island, distinct from the
+// boulders on the engineered breakwaters. The sides meet at dark joints.
+function shelf(variant) {
+  const c = rgb(['#5f4437', '#614c43', '#513d39', '#564540', '#705043', '#6b4d46'][variant]);
+  const rim = [
+    [-0.82, -0.68],
+    [-0.3, -1],
+    [0.73, -0.84],
+    [1, -0.28],
+    [0.85, 0.45],
+    [0.39, 0.9],
+    [-0.64, 0.77],
+    [-1, 0.32],
+  ];
+  const tilt = rand() * 0.39 - 0.11;
+  const cap = rim.map(([x, z]) => [
+    x * (0.91 + 0.18 * rand()),
+    0.68 + tilt * x - 0.41 * z + 0.15 * rand(),
+    z * (0.83 + 0.3 * rand()),
+  ]);
+  const cut = cap.map(([x, y, z]) => [x * 1.05, y - 0.25 - 0.34 * rand(), z * 1.03]);
+  for (let i = 0; i < rim.length; i++) {
+    const j = (i + 1) % rim.length;
+    tri([0, 0.83, 0], cap[i], cap[j], c);
+    quad(
+      cap[i],
+      cut[i],
+      cut[j],
+      cap[j],
+      c.map(v => 0.83 * v)
+    );
+    const base = ([x, , z]) => [x * 0.99, -1.2, z * 0.96];
+    quad(
+      cut[i],
+      base(cut[i]),
+      base(cut[j]),
+      cut[j],
+      c.map(v => 0.62 * v)
+    );
+  }
+}
+
+function granite(detail, variant) {
+  const tint = ['#635c54', '#776f5e', '#575350', '#685f58', '#716153', '#4c4946', '#817365', '#5c5851'][
+    variant
+  ];
+  const k = 0.24 + rand() * 0.44,
+    lean = (rand() - 0.5) * 0.55;
+  // Deform shared vertices coherently. A flattened cap, exposed cleavage
+  // planes and dark tidal footing read differently from a rounded cobble.
+  function pt([x, y, z]) {
+    const r = 0.98 + 0.12 * sin(7 * x + variant + 4 * y * z) + 0.094 * cos(10 * z - 3 * y);
+    const top = Math.min(y, 0.57 + 0.13 * x - 0.14 * z);
+    const slope = 0.1 * x - 0.17 * z;
+    return [r * (x + lean * y), r * (top + (y > 0 ? k * 0.41 : 0) + slope), r * (z + 0.09 * x)];
+  }
+  for (const triad of ico[detail ? 1 : 0]) {
+    const pts = triad.map(pt);
+    const level = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
+    const gain = 0.87 + 0.2 * level + 0.14 * rand();
     tri(
       ...pts,
-      rgb(tint).map(c => c * k)
+      rgb(tint).map(c => c * gain)
     );
   }
 }
@@ -1317,24 +1055,6 @@ function train() {
   for (const x of [-4.6, -2.3, 0, 2.3, 4.6]) box(x, 3.55, 0, 0.75, 0.22, 1.27, '#c4c6bc');
 }
 
-function lifeguard() {
-  const blue = '#28a49e',
-    white = '#fff4dd';
-  for (let i = -1; i <= 1; i += 2)
-    for (let j = -1; j <= 1; j += 2) {
-      beam([i * 1.33, -0.28, j * 1.06], [i * 1.08, 2, j * 0.81], 0.108, white);
-      beam([i * 1.33, 0.16, j * 1.06], [-i * 1.08, 1.87, j * 0.81], 0.051, white);
-    }
-  box(0, 1.95, 0, 3.31, 0.23, 2.81, white);
-  box(0, 2.6, -0.26, 2.29, 1.22, 1.73, blue);
-  for (const i of [-1, 1])
-    for (const j of [-1, 1]) box(i * 1.06, 3.67, j * 0.78 - 0.26, 0.14, 1.19, 0.14, white);
-  box(0, 4.19, -0.23, 2.82, 0.18, 2.22, white);
-  box(0, 3.66, -1.08, 2.01, 0.92, 0.05, '#215069');
-  beam([1.12, 3, 0], [1.12, 5.72, 0], 0.036, white, 4);
-  quad([1.12, 5.1, 0], [1.84, 5.04, 0.07], [1.84, 5.57, 0.07], [1.12, 5.66, 0], '#f2b830');
-}
-
 const umbrellas = ['#ffbb15', '#1dbca3', '#fb6145', '#eed98c'];
 const scooters = ['#068970', '#c73323', '#1591a3', '#fe9236', '#162646'];
 const meshes = new Map();
@@ -1357,13 +1077,10 @@ export function prefab(kind, variant = 0, detail = 1) {
         bush(0, 0, 0, 1.65, 2);
         break;
       case 'rock':
-        granite();
+        granite(detail, variant);
         break;
-      case 'villa':
-      case 'boards':
-      case 'home':
-      case 'flat':
-        architecture(kind, seed, detail);
+      case 'shelf':
+        shelf(variant);
         break;
       case 'parasol':
         parasol(0, 0, 0, umbrellas[variant % umbrellas.length]);
@@ -1379,9 +1096,6 @@ export function prefab(kind, variant = 0, detail = 1) {
         break;
       case 'tuk':
         tuk(0, 0, 0, 1, scooters[variant % scooters.length]);
-        break;
-      case 'tower':
-        lifeguard();
         break;
       case 'walk':
       case 'carry':

@@ -30,7 +30,11 @@ export function makeSunMap(renderer, u, low) {
     if (gain <= 0) return;
     const radius = clamp(range * 0.98, 138, 820);
     const same = oldSun.distanceToSquared(u.sun.value) < 0.00001;
-    if (same && Math.abs(old.y - radius) < radius * 0.18 && Math.hypot(x - old.x, z - old.z) < radius * 0.28)
+    if (
+      same &&
+      Math.abs(old.y - radius) < radius * 0.18 &&
+      Math.hypot(x - old.x, z - old.z) < radius * 0.28
+    )
       return;
     if (moving && same && Math.hypot(x - old.x, z - old.z) < radius * 0.68) return;
     old.set(x, radius, z);
@@ -89,19 +93,25 @@ export const sunGL = /* glsl */ `
   }
 `;
 
-export function paintedMaterial(uniforms) {
+export function paintedMaterial(uniforms, defines = {}) {
   return new T.ShaderMaterial({
     uniforms,
+    defines,
     side: T.DoubleSide,
     vertexColors: true,
     vertexShader: `
       varying vec3 pigment;
       varying vec3 worldPos;
+      varying vec3 localPos;
       void main(){
         vec4 p=vec4(position,1.);
+        localPos=position;
         pigment=color;
         #ifdef USE_INSTANCING
           p=instanceMatrix*p;
+          #ifdef FOLIAGE
+            pigment*=.92+.135*fract(dot(instanceMatrix[3].xz,vec2(.179,.277)));
+          #endif
         #endif
         #ifdef USE_INSTANCING_COLOR
           pigment*=instanceColor;
@@ -115,15 +125,41 @@ export function paintedMaterial(uniforms) {
       `
       varying vec3 pigment;
       varying vec3 worldPos;
+      varying vec3 localPos;
       void main(){
         vec3 N=normalize(cross(dFdx(worldPos),dFdy(worldPos)));
+        #if defined(FOLIAGE) || defined(STONE)
+          vec2 uv=worldPos.xz+worldPos.y*vec2(.51,-.47);
+          vec4 grain=texture2D(noiseMap,uv*.122);
+          vec4 region=texture2D(noiseMap,uv*.023);
+          N=normalize(N+.41*vec3(grain.g-.5,region.a-.5,grain.b-.5));
+          vec3 tone=pigment;
+          #ifdef FOLIAGE
+            float leaves=smoothstep(.01,.067,pigment.g-pigment.r);
+            float variation=.622+.414*grain.a+.262*region.r;
+            float top=smoothstep(1.,11.,localPos.y);
+            tone*=variation*mix(.84,1.04,top);
+            N=normalize(mix(N,vec3(0.,1.,0.),.32*leaves));
+            tone.g*=.94;
+            tone.r+=.028*variation*leaves;
+          #else
+            float contour=sin(dot(worldPos,vec3(.21,5.9,-1.7))+region.r*5.2+.67*grain.r);
+            float seams=1.-smoothstep(.0,.145,abs(region.a-.43+.12*(grain.r-.5)));
+            float moisture=1.-smoothstep(.09,.92,worldPos.y+.36*(region.a-.5));
+            tone*=.72+.35*grain.r+.2*region.r+.067*contour-.11*seams;
+            tone=mix(tone,vec3(.274,.297,.175),.31*moisture*smoothstep(.28,.65,region.r));
+            tone*=1.-.33*moisture;
+          #endif
+          vec3 c=lit(worldPos,N,tone);
+        #else
         vec3 c=lit(worldPos,N,pigment);
-        // Amber glow from house windows in the evening.
+        // Amber glow from vehicle windows and lights in the evening.
         float windowPane=1.-smoothstep(.012,.024,distance(pigment,vec3(.13725,.251,.29)));
         float lamp=step(.93,pigment.r)*step(.56,pigment.g)*(1.-step(.56,pigment.b));
         float block=step(.24,fract(sin(dot(floor(worldPos.xz/7.),vec2(23.4,61.91)))*728.143));
         c=mix(c,vec3(1.,.693,.295),max(windowPane*block,lamp*.66)*(1.-day)*.97);
         c=mix(c,vec3(.12,.45,.44)*sunlight,.23*smoothstep(-.4,.15,.08-worldPos.y));
+        #endif
         gl_FragColor=vec4(atm(c,worldPos),1.);
       }`,
   });

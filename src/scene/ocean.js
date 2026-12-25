@@ -1,6 +1,7 @@
 import * as T from '../../vendor/three/three.module.min.js';
 import { common, uniform } from './common.js';
 import { coastGL } from './ground.js';
+import { sunGL } from './light.js';
 import { DEG, ROT, clamp } from '../geo.js';
 
 export function axisFor(from) {
@@ -70,14 +71,24 @@ void main(){
   float limit=max(4500.,range*6.);
   float travel=min(limit,cameraPosition.y/max(.00005,-ray.y));
   vec2 p=cameraPosition.xz+travel*ray.xz;
+  // The image comparison uses a straight-down orthographic camera.
+  if(projectionMatrix[3][3]>.5){
+    p=cameraPosition.xz+vec2(ndc.x,-ndc.y)/vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+    travel=range;
+  }
   float d=distanceToLand(p);
   float dep=texture2D(depthMap,demUV(p)).r*25.5;
   float mask=texture2D(noiseMap,p*.00104).r;
   float variation=texture2D(noiseMap,p*.00039).r;
   float speed=cycles;
   float waveBase=dot(p,normalize(mix(approach,offshore,.61)))/deepLength;
-  // Integrate an inverse wavelength which grows in shallow water.
-  float refraction=(1./wavelength-1./deepLength)*116.*(1.-exp(-max(0.,d)/116.));
+  // Refraction follows the broad continental shelf. Using only the
+  // distance to the nearest rock would wrap an entire swell into a
+  // concentric ring around each islet and the tips of the breakwaters.
+  float mainland=texture2D(breakers,vec2(groundUV(p).x,.5)).a*765.-393.;
+  float crossShore=max(0.,p.y-mainland);
+  float shoaling=mix(d,crossShore,.26+.61*smoothstep(32.,149.,crossShore-d));
+  float refraction=(1./wavelength-1./deepLength)*116.*(1.-exp(-max(0.,shoaling)/116.));
   float regional=waveBase+speed+refraction+.116*mask+.39*variation
       +.071*sin(.029*p.x)+.051*sin(.049*p.x+.015*p.y+speed*.32);
   float swell=profile(regional)+.073*sin(.143*p.x+.097*p.y+speed*8.01);
@@ -94,16 +105,50 @@ void main(){
   float waterline=(.121*sin(.42*p.x+speed*TAU)+.108*cos(.163*p.x+time)+.07*sin(p.y+time));
   float atten=1.-smoothstep(max(range*1.5,84.),max(range*3.4,212.),travel);
   float elevation=mix(swell*height,detail,tight)*atten*smoothstep(0.,9.,d)+waterline*(1.-smoothstep(0.,9.,d));
-  vWorld=vec3(p.x,elevation,p.y);
+  float sheltered=smoothstep(.03,.85,texture2D(coverMap,groundUV(p)).a);
+  vWorld=vec3(p.x,elevation*(1.-sheltered),p.y);
   vField=vec4(regional,d,dep,nearPhase);
   vBlend=tight;
   gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
 }`;
 
+// Cover B is persistent optical brightness over water, not measured depth.
+// The lagoon mask is independent of the distance from the oceanfront.
+const shelfGL = /* glsl */ `
+vec3 waterColour(float d,float bed,float light,float bottom,float noise,float fractal,out float reef){
+  float contrast=mix(1.,1.24,smoothstep(220.,2000.,range));
+  float offset=12.*(noise-.5)+3.6*(fractal-.5);
+  float near=1.-smoothstep(80.,415.,d);
+  float clarity=sat(light*1.16+.085*(fractal-.5));
+  float shelf=mix(d/contrast,8.+174.*pow(1.-clarity,1.52),near*.67*smoothstep(3.,21.,d));
+  float dp=max(0.,shelf+offset);
+  float rock=smoothstep(.02,.84,-bed);
+  reef=max(rock,(1.-smoothstep(.055,.465,clarity))*smoothstep(3.,22.,d)*(1.-smoothstep(138.,335.,d)));
+  vec3 c=mix(vec3(.482,.799,.69),vec3(.088,.551,.527),smoothstep(.0,46.,dp));
+  c=mix(c,vec3(.034,.32,.398),smoothstep(35.,170.,dp+.69*bottom));
+  c=mix(c,vec3(.031,.203,.311),smoothstep(119.,397.,dp));
+  c=mix(c,vec3(.063,.233,.226)+vec3(.096,.152,.117)*fractal,reef*.72);
+  c=mix(c,vec3(.771,.801,.63),(1.-rock)*.79*(1.-smoothstep(-.4,6.,d)));
+  c=mix(c,vec3(.155,.275,.232),rock*.46);
+  float shoal=smoothstep(.0,.95,bed)*smoothstep(1.,12.,d);
+  vec3 bar=mix(vec3(.341,.421,.295),vec3(.739,.695,.482),sat(fractal+noise-.42));
+  c=mix(c,bar,shoal*(.7-.41*smoothstep(6.,96.,d)));
+  return c;
+}
+vec3 estuary(vec2 p,float d,float q,float fine){
+  float band=texture2D(noiseMap,p*.00162).r;
+  vec3 c=mix(vec3(.159,.321,.287),vec3(.267,.426,.346),smoothstep(.1,.93,band));
+  c=mix(c,vec3(.474,.518,.346),.54*(1.-smoothstep(.0,15.,d)));
+  return c+.061*(q-.5)+.046*(fine-.5);
+}
+`;
+
 const fragmentShader =
   common +
+  sunGL +
   coastGL +
   waveGL +
+  shelfGL +
   /* glsl */ `
 void main(){
   vec2 p=vWorld.xz;
@@ -111,8 +156,12 @@ void main(){
   vec3 eye=cameraPosition-vWorld;
   float dist=length(eye);
   eye/=dist;
-  float d=distanceToLand(p);
-  if(d< -4.)discard;
+  vec2 shore=shoreSample(p);
+  float d=shore.x;
+  if(d< -3.)discard;
+  vec2 water=texture2D(coverMap,groundUV(p)).ba;
+  float shelter=smoothstep(.04,.84,water.y);
+  float openWater=1.-shelter;
   float fTime=cycles;
   float deltaT=.00047*time;
   vec2 texMove=offshore*deltaT;
@@ -125,20 +174,11 @@ void main(){
   float noise=.53*mid.r+.31*fine.r+.16*big.a;
   float fractal=mix(.47*fine.r+.53*mid.a,.4*small.r+.35*fleck.r+.25*fine.a,detail);
 
-  // The regional depth and a rough coral/sand pattern colour the water.
   float bottom=texture2D(depthMap,demUV(p)).r*25.5;
   bottom=max(0.,bottom+max(0.,abs(p.y)-3000.)*.006);
   vec3 spot=atCoast(p);
-  float contrast=mix(1.,1.43,smoothstep(220.,2000.,range));
-  float refracted=max(0.,d/contrast+11.*(noise-.5)+3.*(fractal-.5));
-  float reef=smoothstep(.43,.75,noise*.91+.09*fractal);
-  float reefArea=reef*smoothstep(3.,21.,d)*(1.-smoothstep(38.,182.,refracted));
-  float depth=.79*smoothstep(0.,167.,refracted)+.21*smoothstep(0.,15.,bottom);
-  vec3 color=mix(vec3(.48,.903,.782),vec3(.015,.676,.649),smoothstep(0.,38.,refracted));
-  color=mix(color,vec3(.018,.335,.483),smoothstep(34.,130.,refracted+.85*bottom));
-  color=mix(color,vec3(.028,.216,.368),smoothstep(81.,320.,refracted));
-  color=mix(color,vec3(.031,.431,.423),reefArea*(.39+spot.z*.37));
-  color=mix(color,vec3(.783,.864,.726),.88*(1.-smoothstep(-.4,6.,d)));
+  float reefArea;
+  vec3 color=waterColour(d,shore.y,water.x,bottom,noise,fractal,reefArea);
   color+=vec3(.037,.068,.071)*(.49-big.r);
   color+=vec3(.04,.081,.082)*(.52-mid.a);
 
@@ -151,9 +191,9 @@ void main(){
   float wave=sin(TAU*phase);
   float variance=.48*mid.r+.28*fine.r+.24*big.r;
   float shoaling=1.-smoothstep(spot.x-7.,spot.x+65.,d);
-  float zone=.32+.68*smoothstep(.21,.76,variance+.061*sin(p.x*.081));
+  float zone=.08+.92*smoothstep(.36,.743,variance+.084*sin(p.x*.081)+.105*reefArea);
   float power=sat(.37+spot.y*.51);
-  float breakZone=shoaling*zone*power;
+  float breakZone=shoaling*zone*power*(1.-smoothstep(.0,.95,shore.y)*smoothstep(1.,18.,d)*.52);
   float width=(.046+.066*breakZone)*(.62+.76*fractal);
   float comb=1.-smoothstep(width*.18,width,abs(cycle-(fractal-.5)*.057));
   float wake=1.-smoothstep(.0,.24,cycle);
@@ -172,10 +212,11 @@ void main(){
   // actual slope of the displaced near mesh. Fresnel picks up sky light.
   vec2 ripples=(fine.gb-.5)*.11+(mid.gb-.5)*.073+
     ((small.gb-.5)*.088+(fleck.gb-.5)*.064)*(.83+1.3*chop);
+  ripples*=mix(.39,1.,openWater);
   vec3 meshN=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
   meshN*=sign(meshN.y);
   vec3 N=normalize(vec3(ripples.x,1.,ripples.y)+
-    vec3(offshore.x,0.,offshore.y)*wave*.087*(1.-vBlend)+(meshN-vec3(0.,1.,0.))*vBlend*(1.-smoothstep(46.,104.,dist)));
+    vec3(offshore.x,0.,offshore.y)*wave*.087*openWater*(1.-vBlend)+(meshN-vec3(0.,1.,0.))*vBlend*(1.-smoothstep(46.,104.,dist)));
   vec3 reflectRay=reflect(-eye,N);
   float fres=pow(1.-sat(dot(N,eye)),3.48);
   vec3 reflected=skyColor(reflectRay);
@@ -185,6 +226,8 @@ void main(){
   lit+=vec3(.032,.16,.135)*crest;
   lit+=vec3(.56,.91,.93)*(.094+.052*detail)*(fractal-.5);
   color=mix(color,lit,vBlend);
+  color=mix(color,estuary(p,d,mid.r,small.r),shelter);
+  if(d<45.)color*=mix(.76,1.,shadowAt(vWorld,sun.y));
   color*=mix(vec3(.14,.258,.386),vec3(1.),day);
   color*=mix(vec3(1.),vec3(.87,.64,.74),warm);
   color=mix(color,reflected,sat(fres*.57+.011));
@@ -219,6 +262,8 @@ void main(){
   swash=max(swash,(1.-smoothstep(1.,6.1,runup))*smoothstep(.37,.68,fractal));
   foam=max(foam,.92*swash);
   foam=max(foam,smoothstep(.81,.985,fleck.a)*detail*.65);
+  float impact=smoothstep(.02,.78,-shore.y)*smoothstep(.17,.72,fractal+.07*sin(6.28*fTime));
+  foam=max(foam,.84*impact)*openWater;
   vec3 foamTint=mix(vec3(.18,.31,.40),vec3(.922,.992,.969),day);
   foamTint=mix(foamTint,vec3(1.,.775,.63),warm*.75);
   color=mix(color,foamTint,sat(foam*(.88+.23*fleck.a)));
@@ -228,7 +273,7 @@ void main(){
   color+=glitter*mix(vec3(1.,.96,.79),vec3(1.,.48,.22),warm)*day*(1.-.18*cloud);
   // Optional overlay reveals modelled shallows, never a navigational chart.
   float contours=1.-smoothstep(.015,.083,abs(fract(bottom*.33)-.5));
-  color=mix(color,vec3(.5,1.,.71),showReef*(contours*.37+.2*reefArea)*(1.-smoothstep(5.,21.,bottom)));
+  color=mix(color,vec3(.5,1.,.71),showReef*openWater*(contours*.37+.2*reefArea)*(1.-smoothstep(5.,21.,bottom)));
   gl_FragColor=vec4(atm(color,vWorld),1.);
 }`;
 
@@ -238,11 +283,16 @@ const chartFragment =
   common +
   coastGL +
   waveGL +
+  shelfGL +
   /* glsl */ `
 void main(){
   vec2 p=vWorld.xz;
-  float d=vField.y;
-  if(d< -4.)discard;
+  vec2 shore=shoreSample(p);
+  float d=shore.x;
+  if(d< -3.)discard;
+  vec2 water=texture2D(coverMap,groundUV(p)).ba;
+  float shelter=smoothstep(.04,.84,water.y);
+  float openWater=1.-shelter;
   float bottom=vField.z;
   vec3 spot=atCoast(p);
   vec4 big=texture2D(noiseMap,p*.00052+vec2(.22,.74));
@@ -250,20 +300,15 @@ void main(){
   vec4 fine=texture2D(noiseMap,p*.0063+offshore*(time*.00123));
   float n=.53*mid.r+.31*fine.r+.16*big.a;
   float q=.47*fine.r+.53*mid.a;
-  float contrast=mix(1.,1.43,smoothstep(220.,2000.,range));
-  float dp=max(0.,d/contrast+11.*(n-.5)+3.*(q-.5));
-  float reef=smoothstep(.43,.75,n)*smoothstep(3.,21.,d)*(1.-smoothstep(38.,182.,dp));
-  vec3 c=mix(vec3(.48,.903,.782),vec3(.015,.676,.649),smoothstep(0.,38.,dp));
-  c=mix(c,vec3(.018,.335,.483),smoothstep(34.,130.,dp+.85*bottom));
-  c=mix(c,vec3(.028,.216,.368),smoothstep(81.,320.,dp));
-  c=mix(c,vec3(.031,.431,.423),reef*(.39+spot.z*.37));
+  float reef;
+  vec3 c=waterColour(d,shore.y,water.x,bottom,n,q,reef);
   c+=vec3(.037,.068,.071)*(.49-big.r)+vec3(.04,.081,.082)*(.52-mid.a);
   float phase=vField.x+.069*(mid.a-.5)+.024*(fine.r-.5);
   float cycle=fract(phase+.5)-.5;
   float crest=clamp(1.-abs(cycle)*4.,0.,1.);
-  float zone=.32+.68*smoothstep(.19,.85,n+.061*sin(p.x*.081));
+  float zone=.08+.92*smoothstep(.36,.743,n+.084*sin(p.x*.081)+.105*reef);
   float shoaling=1.-smoothstep(spot.x-7.,spot.x+65.,d);
-  float energy=shoaling*zone*sat(.37+spot.y*.51);
+  float energy=shoaling*zone*sat(.37+spot.y*.51)*(1.-smoothstep(.0,.95,shore.y)*smoothstep(1.,18.,d)*.52);
   float band=(.046+.066*energy)*(.62+.76*q);
   float comb=1.-smoothstep(band*.18,band,abs(cycle-(q-.5)*.057));
   float tail=step(0.,cycle)*(1.-smoothstep(0.,.24,cycle))*smoothstep(.38,.754,q);
@@ -271,8 +316,10 @@ void main(){
   float resolved=1.-smoothstep(.2,.52,fwidth(phase));
   c+=vec3(.44,.94,1.)*(.126*crest*crest-.074*sin(TAU*phase))*(.37+.64*n)*(.28+q)*resolved;
   c+=vec3(.023,.081,.091)*(fine.a-.5);
-  c=mix(c,vec3(.953,.99,.97),max(foam*resolved*smoothstep(.04,.65,spot.y),1.-smoothstep(1.,4.7,d+3.*(q-.5))));
-  if(showReef>.5){
+  float surge=max(1.-smoothstep(.5,4.2,d+3.*(q-.5)),smoothstep(.08,.84,-shore.y)*smoothstep(.27,.75,q));
+  c=mix(c,vec3(.953,.99,.97),max(foam*resolved*smoothstep(.04,.65,spot.y),surge));
+  c=mix(c,estuary(p,d,mid.r,fine.r),shelter);
+  if(showReef>.5 && openWater>.5){
     float contours=1.-smoothstep(.015,.083,abs(fract(bottom*.33)-.5));
     c=mix(c,vec3(.5,1.,.71),(contours*.37+.2*reef)*(1.-smoothstep(5.,21.,bottom)));
   }
@@ -305,7 +352,9 @@ export function ocean(uniforms, low) {
       profile[4 * i] = shallow / total;
       profile[4 * i + 1] = clamp((energy / total) * 51, 0, 255);
       profile[4 * i + 2] = clamp(steepness / total) * 255;
-      profile[4 * i + 3] = 255;
+      // The coast profile is encoded in 3 m intervals.
+      const z = terrain?.wavefront(x) ?? 0;
+      profile[4 * i + 3] = clamp(Math.round((z + 393) / 3), 0, 255);
     }
     breaks.needsUpdate = true;
   }

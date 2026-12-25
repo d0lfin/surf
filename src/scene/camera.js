@@ -92,13 +92,47 @@ export class Viewport {
     const rot = -Math.atan((terrain.coast(x + 15) - terrain.coast(x - 15)) / 30);
     const roadRot = -Math.atan((terrain.road(x + 13) - terrain.road(x - 13)) / 26);
     const theta = clamp(rot, -0.52, 0.52);
+    // Break coordinates are offshore. Frame the landforms that identify
+    // these bays without moving any break, buoy, rider or weather sample.
+    const frame = (x, z, range, pitch, yaw) => ({
+      x,
+      z,
+      range: range * (narrow ? 1.36 : 1),
+      pitch: pitch * DEG,
+      yaw: yaw * DEG,
+    });
+    if (mode === 'coast') {
+      if (spot.id === 'south-beach') return frame(-3002, 164, 410, 47, -22);
+      if (spot.id === 'devil') return frame(2242, 272, 596, 52, -21);
+      if (spot.id === 'cove') return frame(1108, 205, 316, 52, 16);
+      if (spot.id === 'chickens') return frame(1255, 227, 342, 48, -32);
+    }
+    if (mode === 'beach') {
+      if (spot.id === 'south-beach') return frame(-2934, 164, 119, 21, -48);
+      if (spot.id === 'devil') return frame(2281, 352, 166, 25, -24);
+      if (spot.id === 'cove') return frame(1081, 233, 142, 25, 50);
+    }
+    if (mode === 'road' && spot.id === 'south-beach') return frame(-3034, 106, 92, 24, -116);
+    if (mode === 'road' && spot.id === 'rock') return frame(-1608, 111, 116, 32, -122);
     switch (mode) {
       case 'coast':
         return { x, z: c + 14, range: narrow ? 264 : 210, pitch: 54 * DEG, yaw: 31 * DEG - theta * 0.55 };
       case 'beach':
-        return { x: x + 2, z: c + 8, range: narrow ? 123 : 94, pitch: 23 * DEG, yaw: 47 * DEG - theta * 0.48 };
+        return {
+          x: x + 2,
+          z: c + 8,
+          range: narrow ? 123 : 94,
+          pitch: 23 * DEG,
+          yaw: 47 * DEG - theta * 0.48,
+        };
       case 'road':
-        return { x: x + 1, z: road + 5, range: narrow ? 89 : 68, pitch: 31 * DEG, yaw: -123 * DEG - roadRot };
+        return {
+          x: x + 1,
+          z: road + 5,
+          range: narrow ? 89 : 68,
+          pitch: 31 * DEG,
+          yaw: -123 * DEG - roadRot,
+        };
       case 'surf':
         return {
           x,

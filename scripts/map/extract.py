@@ -1,14 +1,13 @@
-"""Read the country's coastline and only the local features needed for the 3D coast."""
+"""Read the island perimeter and local OSM features, including lagoon relations."""
 
 from collections import defaultdict
 
 import osmium
+import shapely as sh
 
 
 def local(node):
-    return (
-        node.location.valid() and 80.26 < node.lon < 80.48 and 5.91 < node.lat < 6.055
-    )
+    return node.location.valid() and 80.26 < node.lon < 80.48 and 5.91 < node.lat < 6.055
 
 
 class SriLanka(osmium.SimpleHandler):
@@ -28,8 +27,16 @@ class SriLanka(osmium.SimpleHandler):
             return
         if natural == "coastline":
             self.records["coast"].append(points)
-        elif "building" in tags:
-            self.records["house"].append((points, tags.get("building:levels")))
+        elif "building" in tags and tags.get("building") not in ("no", "construction", "ruins"):
+            self.records["house"].append(
+                (points, tags.get("building:levels"), tags.get("height"), tags.get("roof:shape"))
+            )
+        elif tags.get("man_made") == "breakwater":
+            self.records["breakwater"].append(points)
+        elif tags.get("leisure") == "swimming_pool":
+            self.records["pool"].append(points)
+        elif tags.get("place") == "islet":
+            self.records["islet"].append(points)
         elif natural:
             self.records[natural].append(points)
         elif "waterway" in tags:
@@ -45,4 +52,18 @@ class SriLanka(osmium.SimpleHandler):
 def read_osm(file):
     handler = SriLanka()
     handler.apply_file(str(file), locations=True, idx="flex_mem")
+    # Koggala is a multipolygon with islands. A pass over ways alone omits it.
+    factory = osmium.geom.WKBFactory()
+    areas = (
+        osmium.FileProcessor(file)
+        .with_locations()
+        .with_areas()
+        .with_filter(osmium.filter.EntityFilter(osmium.osm.AREA))
+        .with_filter(osmium.filter.TagFilter(("natural", "water"), ("waterway", "riverbank")))
+    )
+    for area in areas:
+        if area.from_way() or not local(next(area.outer_rings())[0]):
+            continue
+        multi = sh.from_wkb(factory.create_multipolygon(area))
+        handler.records["lake"].extend(multi.geoms)
     return handler.records

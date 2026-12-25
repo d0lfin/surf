@@ -139,6 +139,7 @@ export function markers(world, spots, select, home) {
         'timeline',
         'tools',
         'map-tools',
+        'satellite',
         'spot-panel',
         'presets',
         'readout',
