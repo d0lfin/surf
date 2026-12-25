@@ -128,6 +128,39 @@ def satellite(folder, grid):
     return band
 
 
+def whitewater(folder, land, sheltered):
+    """Estimate a broad foam pattern from clear passes for the regional view."""
+    # Keep the 8 m output aligned to COVER. Sample only the coastal part
+    # of each 10 m true-colour image, including a margin for smoothing.
+    strip = Grid(-4800, -800, 8, 1375, 225)
+    i, j = (strip.x - COVER.x) // 8, (strip.z - COVER.z) // 8
+    crop = np.s_[j : j + strip.h, i : i + strip.w]
+    ocean = (distance_transform_edt(~land[crop]) > 1) & (sheltered[crop] < 0.12)
+    read = satellite(folder, strip)
+    samples = []
+    for key in [*CLEAR, *ARCHIVE]:
+        rgb = read(key, "visual").astype(np.float32)
+        clear = np.isin(read(key, "scl")[:, :, 0], [4, 5, 6, 7])
+        bright = np.clip((rgb.min(axis=2) - 103) / 77, 0, 1)
+        neutral = np.clip((135 - np.ptp(rgb, axis=2)) / 70, 0, 1)
+        # A crest moves between exposures. Its neighbourhood is more
+        # informative than a single bright pixel, particularly alongshore.
+        sigma = (1.6, 2.4)
+        support = gaussian_filter(clear.astype(np.float32), sigma)
+        score = gaussian_filter(bright * neutral * clear * ocean, sigma)
+        samples.append(np.where(support > 0.65, score / np.maximum(support, 0.65), np.nan))
+    # Omit each location's most and least reflective pass. This suppresses
+    # isolated glint and keeps individual wave fronts out of the texture.
+    stack = np.stack(samples)
+    count = np.isfinite(stack).sum(axis=0)
+    low = np.nanmin(stack, axis=0, initial=1)
+    high = np.nanmax(stack, axis=0, initial=0)
+    mean = (np.nansum(stack, axis=0) - low - high) / np.maximum(1, count - 2)
+    signal = np.zeros(land.shape, dtype=np.float32)
+    signal[crop] = np.where(ocean & (count >= 3), np.clip(mean / 0.42, 0, 1), 0)
+    return signal
+
+
 def optical(m, folder, out):
     read = satellite(folder, COVER)
     ndvis, luminance, green_water = [], [], []
@@ -167,10 +200,10 @@ def optical(m, folder, out):
     water *= np.clip(1 - distance_transform_edt(~dryland) * 8 / 620, 0, 1)
     lagoon = mask(m, COVER, ("water", 1), ("lakeIslands", 0), all_touched=True)
     sheltered = gaussian_filter(maximum_filter(lagoon, 3).astype(float), 1.45)
-    # Keep one quantized layer per variable. Constant values well outside the
-    # relevant area avoid transferring irrelevant high-frequency image noise.
+    # Land and sea use G for different quantities. The real coastline
+    # separates the terrestrial brightness and whitewater samples.
     landuse = np.where(dryland, np.clip((veg - 0.09) / 0.74, 0, 1), 0)
-    light = np.where(dryland, np.clip(bright, 0, 1), 0)
+    light = np.where(dryland, np.clip(bright, 0, 1), whitewater(folder, dryland, sheltered))
     channels = [landuse, light, water, sheltered]
     cover = np.stack([np.rint(c * 63) * 4 for c in channels], axis=-1).astype(np.uint8)
     emit(out / "cover.bin", cover)

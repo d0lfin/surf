@@ -58,6 +58,21 @@ test('both lagoon bridges cross water, with emerged islands and sheltered water 
   assert.ok(map.walls.length >= 9);
 });
 
+test('the outlet brightens between the jetties and recurrent breakers stay offshore', () => {
+  const channel = pixel(-3081, -132),
+    outlet = pixel(-3185, 193);
+  for (const cell of [channel, outlet]) {
+    assert.ok(cell[3] > 220);
+    assert.equal(cell[1], 0);
+  }
+  assert.ok(outlet[2] > channel[2] + 140);
+  for (const id of ['rock', 'kabalana', 'lazy-left']) {
+    const { x, z } = spots.find(s => s.id === id);
+    assert.ok(pixel(x, z)[1] > 160, id);
+    assert.ok(pixel(x, z + 380)[1] < 15, id);
+  }
+});
+
 test('the sand, revetments, submerged bar and exposed island are distinct', () => {
   assert.ok(surface(-2901, 162) < -0.8);
   assert.ok(surface(-2800, 151) > 0.8 && height(-2800, 151) < 0.9);

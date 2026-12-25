@@ -113,6 +113,8 @@ function shelfPaint({ shore, cover, surface }) {
     [18, 59, 75],
   ];
   const sand = [153, 164, 103];
+  const lagoon = [46, 73, 62],
+    outlet = [159, 154, 94];
   const table = new Uint8ClampedArray(385 * 3);
   for (let i = 0; i <= 384; i++) {
     for (let k = 0; k < 3; k++) {
@@ -129,7 +131,13 @@ function shelfPaint({ shore, cover, surface }) {
       const optical = 8 + 174 * (1 - light) ** 1.5;
       const v = Math.round(mix(d, optical, 0.66 * smooth(0, 19, d) * (1 - smooth(100, 376, d)))) * 3;
       const shoal = d > 3 && d < 192 ? 0.42 * Math.max(0, surface(i * 8 - 6140, j * 8 - 4604)) : 0;
-      for (let k = 0; k < 3; k++) image.data[dst + k] = mix(table[v + k], sand[k], shoal);
+      const sheltered = smooth(0.04, 0.84, cover[dst + 3] / 252);
+      const amber = sheltered ? smooth(0.09, 0.92, Math.sqrt(light)) : 0;
+      const breaking = d > 9 ? 0.16 * smooth(0.02, 0.84, cover[dst + 1] / 252) : 0;
+      for (let k = 0; k < 3; k++) {
+        const ocean = mix(mix(table[v + k], sand[k], shoal), 240, breaking);
+        image.data[dst + k] = mix(ocean, mix(lagoon[k], outlet[k], amber), sheltered);
+      }
       image.data[dst + 3] = 255;
     }
   ctx.putImageData(image, 0, 0);
@@ -183,7 +191,10 @@ export function planLayers(data) {
     ctx.clip(land, 'evenodd');
     ctx.drawImage(base, -6144, -4608, 14336, 8192);
     fill(ctx, groves, '#3657239e');
-    fill(ctx, water, '#345849');
+    ctx.save();
+    ctx.clip(water, 'evenodd');
+    ocean(ctx);
+    ctx.restore();
     fill(ctx, sand, '#e8ca98');
     fill(ctx, rock, '#675b50');
     ctx.restore();

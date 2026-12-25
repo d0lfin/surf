@@ -135,9 +135,24 @@ vec3 waterColour(float d,float bed,float light,float bottom,float noise,float fr
   c=mix(c,bar,shoal*(.7-.41*smoothstep(6.,96.,d)));
   return c;
 }
-vec3 estuary(vec2 p,float d,float q,float fine){
+// Recurrent bright patches in five clear views affect the visibility of
+// breaking crests. The wave's position, period and height remain dynamic.
+float breakStrength(float d,float bed,vec2 spot,float signal,float variation){
+  float shoaling=1.-smoothstep(spot.x-7.,spot.x+65.,d);
+  float observed=smoothstep(.02,.84,signal);
+  float ledge=observed*(1.-smoothstep(spot.x+32.,spot.x+144.,d));
+  float beach=1.-smoothstep(7.,38.,d);
+  float activity=max(beach,max(shoaling*(.36+.44*observed),.97*ledge));
+  float zone=.08+.92*smoothstep(.36,.743,variation+.103*ledge);
+  float bar=smoothstep(.0,.95,bed)*smoothstep(1.,18.,d);
+  return activity*zone*sat(.37+spot.y*.51)*(1.-bar*.52);
+}
+vec3 estuary(vec2 p,float d,float light,float q,float fine){
   float band=texture2D(noiseMap,p*.00162).r;
   vec3 c=mix(vec3(.121,.237,.216),vec3(.238,.337,.267),smoothstep(.1,.93,band));
+  // The Koggala outlet is markedly brighter than the sheltered lagoon.
+  float amber=smoothstep(.09,.92,sqrt(max(0.,light)));
+  c=mix(c,vec3(.624,.602,.37)+vec3(.157,.125,.082)*(band-.5),amber);
   c=mix(c,vec3(.474,.518,.346),.54*(1.-smoothstep(.0,15.,d)));
   return c+.061*(q-.5)+.046*(fine-.5);
 }
@@ -159,8 +174,8 @@ void main(){
   vec2 shore=shoreSample(p);
   float d=shore.x;
   if(d< -3.)discard;
-  vec2 water=texture2D(coverMap,groundUV(p)).ba;
-  float shelter=smoothstep(.04,.84,water.y);
+  vec4 water=texture2D(coverMap,groundUV(p));
+  float shelter=smoothstep(.04,.84,water.a);
   float openWater=1.-shelter;
   float fTime=cycles;
   float deltaT=.00047*time;
@@ -178,7 +193,7 @@ void main(){
   bottom=max(0.,bottom+max(0.,abs(p.y)-3000.)*.006);
   vec3 spot=atCoast(p);
   float reefArea;
-  vec3 color=waterColour(d,shore.y,water.x,bottom,noise,fractal,reefArea);
+  vec3 color=waterColour(d,shore.y,water.b,bottom,noise,fractal,reefArea);
   color+=vec3(.037,.068,.071)*(.49-big.r);
   color+=vec3(.04,.081,.082)*(.52-mid.a);
 
@@ -190,10 +205,7 @@ void main(){
   float ridge=pow(.5+.5*peak,4.);
   float wave=sin(TAU*phase);
   float variance=.48*mid.r+.28*fine.r+.24*big.r;
-  float shoaling=1.-smoothstep(spot.x-7.,spot.x+65.,d);
-  float zone=.08+.92*smoothstep(.36,.743,variance+.084*sin(p.x*.081)+.105*reefArea);
-  float power=sat(.37+spot.y*.51);
-  float breakZone=shoaling*zone*power*(1.-smoothstep(.0,.95,shore.y)*smoothstep(1.,18.,d)*.52);
+  float breakZone=breakStrength(d,shore.y,spot.xy,water.g,variance+.084*sin(p.x*.081)+.105*reefArea);
   float width=(.046+.066*breakZone)*(.62+.76*fractal);
   float comb=1.-smoothstep(width*.18,width,abs(cycle-(fractal-.5)*.057));
   float wake=1.-smoothstep(.0,.24,cycle);
@@ -204,7 +216,7 @@ void main(){
   float fwidthPhase=fwidth(phase);
   foam*=1.-smoothstep(.19,.62,fwidthPhase);
   float lightBand=(ridge*.126-.082*wave)*(.37+.64*variance);
-  lightBand*=1.-smoothstep(.19,.52,fwidthPhase);
+  lightBand*=(1.-smoothstep(.19,.52,fwidthPhase))*(1.-.6*smoothstep(119.,402.,d));
   color+=vec3(.44,.94,1.)*lightBand*(.28+fractal);
   color+=vec3(.024,.081,.096)*(fine.a-.5);
 
@@ -226,7 +238,7 @@ void main(){
   lit+=vec3(.032,.16,.135)*crest;
   lit+=vec3(.56,.91,.93)*(.094+.052*detail)*(fractal-.5);
   color=mix(color,lit,vBlend);
-  color=mix(color,estuary(p,d,mid.r,small.r),shelter);
+  color=mix(color,estuary(p,d,water.b,mid.r,small.r),shelter);
   if(d<45.)color*=mix(.76,1.,shadowAt(vWorld,sun.y));
   color*=mix(vec3(.14,.258,.386),vec3(1.),day);
   color*=mix(vec3(1.),vec3(.87,.64,.74),warm);
@@ -290,8 +302,8 @@ void main(){
   vec2 shore=shoreSample(p);
   float d=shore.x;
   if(d< -3.)discard;
-  vec2 water=texture2D(coverMap,groundUV(p)).ba;
-  float shelter=smoothstep(.04,.84,water.y);
+  vec4 water=texture2D(coverMap,groundUV(p));
+  float shelter=smoothstep(.04,.84,water.a);
   float openWater=1.-shelter;
   float bottom=vField.z;
   vec3 spot=atCoast(p);
@@ -301,24 +313,23 @@ void main(){
   float n=.53*mid.r+.31*fine.r+.16*big.a;
   float q=.47*fine.r+.53*mid.a;
   float reef;
-  vec3 c=waterColour(d,shore.y,water.x,bottom,n,q,reef);
+  vec3 c=waterColour(d,shore.y,water.b,bottom,n,q,reef);
   c+=vec3(.037,.068,.071)*(.49-big.r)+vec3(.04,.081,.082)*(.52-mid.a);
   float phase=vField.x+.069*(mid.a-.5)+.024*(fine.r-.5);
   float cycle=fract(phase+.5)-.5;
   float crest=clamp(1.-abs(cycle)*4.,0.,1.);
-  float zone=.08+.92*smoothstep(.36,.743,n+.084*sin(p.x*.081)+.105*reef);
-  float shoaling=1.-smoothstep(spot.x-7.,spot.x+65.,d);
-  float energy=shoaling*zone*sat(.37+spot.y*.51)*(1.-smoothstep(.0,.95,shore.y)*smoothstep(1.,18.,d)*.52);
+  float energy=breakStrength(d,shore.y,spot.xy,water.g,n+.084*sin(p.x*.081)+.105*reef);
   float band=(.046+.066*energy)*(.62+.76*q);
   float comb=1.-smoothstep(band*.18,band,abs(cycle-(q-.5)*.057));
   float tail=step(0.,cycle)*(1.-smoothstep(0.,.24,cycle))*smoothstep(.38,.754,q);
   float foam=energy*sat(comb*(.64+.65*fine.a)+.83*tail+smoothstep(.59,.83,q)*step(.3,crest));
   float resolved=1.-smoothstep(.2,.52,fwidth(phase));
-  c+=vec3(.44,.94,1.)*(.126*crest*crest-.074*sin(TAU*phase))*(.37+.64*n)*(.28+q)*resolved;
+  float lightBand=(.126*crest*crest-.074*sin(TAU*phase))*(1.-.6*smoothstep(119.,402.,d));
+  c+=vec3(.44,.94,1.)*lightBand*(.37+.64*n)*(.28+q)*resolved;
   c+=vec3(.023,.081,.091)*(fine.a-.5);
   float surge=max(1.-smoothstep(.5,4.2,d+3.*(q-.5)),smoothstep(.08,.84,-shore.y)*smoothstep(.27,.75,q));
   c=mix(c,vec3(.953,.99,.97),max(foam*resolved*smoothstep(.04,.65,spot.y),surge));
-  c=mix(c,estuary(p,d,mid.r,fine.r),shelter);
+  c=mix(c,estuary(p,d,water.b,mid.r,fine.r),shelter);
   if(showReef>.5 && openWater>.5){
     float contours=1.-smoothstep(.015,.083,abs(fract(bottom*.33)-.5));
     c=mix(c,vec3(.5,1.,.71),(contours*.37+.2*reef)*(1.-smoothstep(5.,21.,bottom)));
