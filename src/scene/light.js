@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three/three.module.min.js';
-import { uniform } from './common.js';
+import { coverGL, uniform } from './common.js';
 import { clamp } from '../geo.js';
 
 // Static scenery gets a sun-aligned depth map. Reuse it while the camera
@@ -87,7 +87,7 @@ export const sunGL = /* glsl */ `
     vec3 skylight=vec3(.53,.608,.712)+.10*N.y;
     vec3 direct=vec3(.573,.52,.423)*daylight;
     vec3 color=pigment*(skylight+direct);
-    if(pigment.g>pigment.r*1.12&&pigment.g>pigment.b*1.1)color+=vec3(.049,.054,.021)*max(0.,N.y);
+    if(pigment.g>pigment.r*1.12&&pigment.g>pigment.b*1.1)color+=vec3(.026,.034,.018)*max(0.,N.y);
     color+=vec3(.016,.022,.035)*(1.-daylight);
     return color*sunlight;
   }
@@ -121,6 +121,7 @@ export function paintedMaterial(uniforms, defines = {}) {
       }`,
     fragmentShader:
       commonShader +
+      coverGL +
       sunGL +
       `
       varying vec3 pigment;
@@ -140,8 +141,10 @@ export function paintedMaterial(uniforms, defines = {}) {
             float top=smoothstep(1.,11.,localPos.y);
             tone*=variation*mix(.84,1.04,top);
             N=normalize(mix(N,vec3(0.,1.,0.),.32*leaves));
-            tone.g*=.94;
-            tone.r+=.028*variation*leaves;
+            float dense=canopyShade(texture2D(coverMap,groundUV(worldPos.xz)).rg);
+            float wide=smoothstep(220.,940.,range);
+            tone*=mix(vec3(.915,.90,.96),vec3(.624,.658,.757),dense*(.67+.33*wide));
+            tone.r+=.014*variation*leaves;
           #else
             float contour=sin(dot(worldPos,vec3(.21,5.9,-1.7))+region.r*5.2+.67*grain.r);
             float seams=1.-smoothstep(.0,.145,abs(region.a-.43+.12*(grain.r-.5)));

@@ -106,6 +106,16 @@ export function path(ctx, ring, first = 0) {
 export function uniform(value) {
   return { value };
 }
+// Use the measured vegetation and albedo as a continuous proxy for
+// canopy shading, including beyond the local sun-shadow projection.
+export const coverGL = /* glsl */ `
+  uniform sampler2D coverMap;
+  vec2 groundUV(vec2 p){return (p+vec2(6144.,4608.))/vec2(14336.,8192.);}
+  float canopyShade(vec2 measured){
+    return smoothstep(.16,.88,.79*measured.r+.21*(1.-measured.g));
+  }
+`;
+
 export const common = /* glsl */ `
 uniform vec3 sun, skyLow, fogTint, sunlight;
 uniform float time, day, warm, range, island, cloud;

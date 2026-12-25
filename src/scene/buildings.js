@@ -1,8 +1,8 @@
 import * as T from '../../vendor/three/three.module.min.js';
 import { clamp } from '../geo.js';
-import { common } from './common.js';
+import { common, coverGL } from './common.js';
 import { sunGL } from './light.js';
-import { roofs } from './plan.js';
+import { roofs, terraceRoof } from './plan.js';
 
 const walls = [
   '#e7d4b8',
@@ -38,6 +38,7 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader =
   common +
+  coverGL +
   sunGL +
   /* glsl */ `
   varying vec3 pigment, worldPos, face;
@@ -90,7 +91,10 @@ const fragmentShader =
     }else if(face.z>2.5){
       paint+=vec3(.13,.21,.23)*grain;
     }
-    paint*=1.+(grain-.5)*.084;
+    vec2 observed=texture2D(coverMap,groundUV(worldPos.xz)).rg;
+    float distant=smoothstep(155.,920.,dist);
+    float canopy=canopyShade(observed);
+    paint*=.972+(grain-.5)*.093-distant*(.064+.316*canopy);
     vec3 c=lit(worldPos,n,paint);
     c=mix(c,vec3(1.,.693,.295),glow*(1.-day));
     gl_FragColor=vec4(atm(c,worldPos),1.);
@@ -222,7 +226,7 @@ function meshBuilder(data, detail) {
     const seed = Math.abs(b[3] * 5 + b[4] * 7);
     const paint = plaster[seed % plaster.length];
     const roof = roofPaint[b[1]];
-    const terrace = b[1] >= 5;
+    const terrace = terraceRoof(b[1]);
     const rise = terrace ? 0 : Math.min(Math.max(0.26, H - 2.67), span * 0.158, H * 0.3, 2.95);
     const eave = floor + H - rise;
     const levels = Math.max(1, Math.round((H - rise) / 3.08));
@@ -345,7 +349,10 @@ export function buildings(data, uniforms) {
       });
     return cells.get(id);
   }
-  for (const b of data.map.buildings) cell(b[3] / 2, b[4] / 2).homes.push(b);
+  const towers = new Set((data.map.towers || []).map(t => t.building));
+  data.map.buildings.forEach((b, i) => {
+    if (!towers.has(i) && !(b[2] & 128)) cell(b[3] / 2, b[4] / 2).homes.push(b);
+  });
   for (const p of data.map.pools) cell(p[0], p[1]).pools.push(p);
   const sphere = new T.Sphere();
   let tick = 0;

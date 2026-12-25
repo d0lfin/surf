@@ -93,10 +93,20 @@ function populate(data, install) {
           continue;
         }
         const ledge = !wall && d > 3.2;
+        // The entire optical footprint colours the water. Only the small
+        // outcrops visible within it rise persistently above the surface.
+        const awash = ledge && !map.exposed?.some(p => contains(p, x, z));
+        if (awash && rand() < 0.72) continue;
         const r = random(1.02, 2.46) * (wall ? 0.78 : ledge ? 1.32 : 1);
         const angle = wall ? random(0, 6.28) : 0.3 * Math.sin(x / 86) + random(-0.88, 0.88);
-        const y = Math.max(ledge ? -0.32 : -0.17, height(x, z) - 0.16 * r);
-        const lift = wall ? random(0.71, 1.08) : ledge ? random(0.09, 0.45) : random(0.28, 0.8);
+        const y = ledge ? (awash ? -0.44 : -0.09) : Math.max(-0.17, height(x, z) - 0.16 * r);
+        const lift = wall
+          ? random(0.67, 0.99)
+          : ledge
+            ? awash
+              ? random(0.063, 0.194)
+              : random(0.2, 0.48)
+            : random(0.28, 0.8);
         install(
           'rock',
           variant(8),
@@ -176,6 +186,14 @@ export function landscape(data, uniforms, low) {
   const vehicles = transport(data, uniforms, solid);
   const town = buildings(data, uniforms);
   staticRoot.add(town.root);
+  const referenceHeight = { tank: 42, mast: 37, clock: 8.5 };
+  for (const { kind, x, z, height, roof } of data.map.towers || []) {
+    const tower = new T.Mesh(prefab(kind, roof), solid);
+    tower.scale.y = height / referenceHeight[kind];
+    tower.position.set(x, data.height(x, z) + (kind === 'clock' ? 0.13 : 0), z);
+    tower.rotation.y = kind === 'clock' ? -0.41 : 0;
+    staticRoot.add(tower);
+  }
   root.add(staticRoot, vehicles.infrastructure);
   const cells = new Map();
   const matrix = new T.Object3D();

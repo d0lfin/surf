@@ -1055,6 +1055,103 @@ function train() {
   for (const x of [-4.6, -2.3, 0, 2.3, 4.6]) box(x, 3.55, 0, 0.75, 0.22, 1.27, '#c4c6bc');
 }
 
+// Both cylindrical reservoirs have a narrow shaft, flared concrete bowl
+// and circular roof. Only the plan, top colour and estimated height are
+// constrained by imagery. All profiles use metres before vertical scaling.
+function tank(light) {
+  const concrete = light ? '#dfd7c1' : '#c9c4b6';
+  const cap = light ? '#c1bba8' : '#78716e';
+  const band = '#938f83';
+  const profile = [
+    [-1, 4.5],
+    [0.65, 4.5, band],
+    [0.65, 3.65, concrete],
+    [28, 3.65, concrete],
+    [29, 4.2, band],
+    [32.6, 8.3, concrete],
+    [33, 8.4, band],
+    [39.9, 8.3, concrete],
+    [40.3, 8.6, band],
+    [40.6, 8.6, concrete],
+    [41.3, 2.4, cap],
+    [42, 2.35, concrete],
+  ];
+  for (let i = 0; i < 32; i++) {
+    const polar = ([y, r], j) => [r * cos((j * tau) / 32), y, r * sin((j * tau) / 32)];
+    for (let j = 1; j < profile.length; j++) {
+      const a = profile[j - 1],
+        b = profile[j];
+      quad(polar(a, i), polar(a, i + 1), polar(b, i + 1), polar(b, i), b[2]);
+    }
+    tri(polar(profile.at(-1), i), polar(profile.at(-1), i + 1), [0, 42, 0], cap);
+  }
+}
+
+function mast() {
+  const steel = '#8d8a81';
+  const node = (i, j) => {
+    const r = 2.82 - j * 0.193;
+    return [r * cos((i * tau) / 3), 2.82 * j, r * sin((i * tau) / 3)];
+  };
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 12; j++) {
+      const c = j % 4 < 2 ? '#f2eadd' : '#a35942';
+      beam(node(i, j), node(i, j + 1), 0.14, c);
+      beam(node(i, j), node(i + 1, j + 1), 0.062, c);
+      beam(node(i + 1, j), node(i, j + 1), 0.062, c);
+      beam(node(i, j + 1), node(i + 1, j + 1), 0.085, steel);
+    }
+    for (const y of [26, 32]) {
+      const a = (i * tau) / 3;
+      const x = 1.53 * cos(a),
+        z = 1.53 * sin(a);
+      beam([0, y, 0], [x, y, z], 0.12, steel);
+      box(x, y, z, 0.35, 2.4, 0.74, '#dfdfd5', -a);
+    }
+  }
+  beam([0, 31, 0], [0, 37, 0], 0.115, steel);
+}
+
+function clockTower() {
+  const stone = '#e6d6ba',
+    rim = '#875447';
+  // The tower shares the triangular refuge with the two turning lanes.
+  const island = [
+    [-3.4, 0.91],
+    [-0.81, -2.61],
+    [0.06, -3.04],
+    [0.74, -2.81],
+    [3.3, 1.14],
+    [3.22, 1.65],
+    [-3.05, 1.65],
+    [-3.43, 1.33],
+  ];
+  for (let i = 0; i < island.length; i++) {
+    const [x, z] = island[i],
+      [a, b] = island[(i + 1) % island.length];
+    tri([0, 0.164, 0], [x, 0.164, z], [a, 0.164, b], '#b8a689');
+    quad([x, -0.4, z], [a, -0.4, b], [a, 0.164, b], [x, 0.164, z], '#ded2ba');
+    beam([x, 0.169, z], [a, 0.169, b], 0.067, '#e1d6b8');
+  }
+  box(0, 0.28, 0, 2.67, 0.27, 2.67, '#9b8b73');
+  box(0, 0.74, 0, 2.16, 0.71, 2.16, stone);
+  box(0, 3.78, 0, 1.34, 5.48, 1.34, stone);
+  box(0, 5.76, 0, 1.82, 0.19, 1.82, rim);
+  box(0, 6.65, 0, 1.75, 1.66, 1.75, stone);
+  box(0, 7.53, 0, 2.1, 0.17, 2.1, rim);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * PI) / 2,
+      u = cos(a),
+      v = sin(a);
+    const face = (r, y = 6.66, d = 0) => [u * r - v * d, y, v * r + u * d];
+    beam(face(0.871), face(0.918), 0.655, '#514e42', 16);
+    beam(face(0.918), face(0.93), 0.57, '#f8f3d9', 16);
+    beam(face(0.944, 7.1), face(0.944), 0.044, '#2c3f40');
+    beam(face(0.944, 6.54, 0.29), face(0.944), 0.05, '#2c3f40');
+    tri(face(1.09, 7.61, -1.09), face(1.09, 7.61, 1.09), [0, 8.5, 0], rim);
+  }
+}
+
 const umbrellas = ['#ffbb15', '#1dbca3', '#fb6145', '#eed98c'];
 const scooters = ['#068970', '#c73323', '#1591a3', '#fe9236', '#162646'];
 const meshes = new Map();
@@ -1067,6 +1164,15 @@ export function prefab(kind, variant = 0, detail = 1) {
   if (detail === -1) distant(kind, variant);
   else
     switch (kind) {
+      case 'tank':
+        tank(variant === 5);
+        break;
+      case 'mast':
+        mast();
+        break;
+      case 'clock':
+        clockTower();
+        break;
       case 'palm':
         palm(0, -0.17, 0, 13, detail);
         break;

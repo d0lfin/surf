@@ -87,7 +87,9 @@ def nearshore(m, out):
     # an 8 m optical pixel. Keep two extra channels at the coast.
     garden = mask(m, EDGE, ("groves", 1))
     use = [(poly(p), 90) for p in m["field"]]
-    use += [(sh.Polygon(pairs(r) / 2).buffer(1.7), 120) for _, _, _, *r in m["buildings"]]
+    use += [
+        (sh.Polygon(pairs(r) / 2).buffer(1.7), 120) for _, _, f, *r in m["buildings"] if not f & 128
+    ]
     use += [(poly(p).buffer(1.15), 120) for p in m["pools"]]
     use += [(sh.LineString(pairs(p[1:])).buffer(p[0] / 2), 175) for p in m["paths"]]
     use += [
@@ -97,7 +99,11 @@ def nearshore(m, out):
         )
         for p in m["road"] + m["rail"]
     ]
-    paving = EDGE.paint(use)
+    # Subpixel coverage preserves the angle of narrow access roads instead
+    # of quantizing both verges to a sequence of 1.5 m steps.
+    sub = Grid(EDGE.x, EDGE.z, EDGE.step / 3, EDGE.w * 3, EDGE.h * 3)
+    paving = sub.paint(use).reshape(EDGE.h, 3, EDGE.w, 3)
+    paving = np.rint(paving.mean(axis=(1, 3), dtype=np.float32))
     shade = gaussian_filter(garden.astype(float), 1.05)
     edge = np.stack((sdf, np.rint(128 + material), paving, np.rint(shade * 255)), axis=2).astype(
         np.uint8
@@ -115,7 +121,8 @@ def satellite(folder, grid):
         step = 20 if name == "scl" else 10
         indices = [row / step - 0.5, col / step - 0.5]
         return np.stack(
-            [map_coordinates(c, indices, order=int(name != "scl")) for c in data], axis=-1
+            [map_coordinates(c, indices, order=int(name != "scl")) for c in data],
+            axis=-1,
         )
 
     return band
@@ -186,7 +193,10 @@ def vegetation(m, folder, out, veg):
             u, v = (~reader.transform) * xform(*ll(x, z))
             chm[sl] = map_coordinates(source, [v - 0.5, u - 0.5], order=1, output=np.float32)
             ndvi[sl] = COVER.sample(veg, x, z)
-    built = [(sh.Polygon(pairs(r) / 2), 1) for _, _, _, *r in m["buildings"]]
+    built = [(sh.Polygon(pairs(r) / 2), 1) for _, _, f, *r in m["buildings"] if not f & 128]
+    for tower in m["towers"]:
+        if "building" not in tower:
+            built.append((sh.Point(tower["x"], tower["z"]).buffer(2.5), 1))
     roads = [
         (sh.LineString(pairs(r[1:])).buffer([2.65, 1.8, 3.2, 5.2][r[0]]), 1)
         for r in m["road"] + m["rail"]
@@ -195,7 +205,13 @@ def vegetation(m, folder, out, veg):
     blocked = grid.paint(built + roads + paths, all_touched=True)
     open_ground = maximum_filter(blocked, 3) == 0
     no_trees = mask(
-        m, grid, ("beach", 1), ("rocks", 1), ("rockHoles", 0), ("pools", 1), ("walls", 1)
+        m,
+        grid,
+        ("beach", 1),
+        ("rocks", 1),
+        ("rockHoles", 0),
+        ("pools", 1),
+        ("walls", 1),
     )
     mapped = mask(m, grid, ("groves", 1)) == 1
     # Leave a one-cell margin for half-metre quantization. A trunk on the

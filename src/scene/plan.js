@@ -2,9 +2,23 @@ import { paint, path } from './common.js';
 import { clamp, mix, smooth } from '../geo.js';
 
 // Materials shared by the roof mesh, its map-scale footprint and Canvas 2D.
-export const roofs = ['#b86846', '#8e4933', '#ab8968', '#777c80', '#588897', '#d2cfc0', '#857c6d'];
+export const roofs = [
+  '#b86846',
+  '#8e4933',
+  '#ab8968',
+  '#777c80',
+  '#588897',
+  '#d2cfc0',
+  '#857c6d',
+  '#614e43',
+  '#c4c6c1',
+  '#66775a',
+  '#8b867c',
+  '#a76549',
+];
+export const terraceRoof = kind => kind === 5 || kind === 6 || kind === 10 || kind === 11;
 
-export function groundPaint({ map, cover, canopy }) {
+export function groundPaint({ map, cover, canopy }, flat = false) {
   // The regional colour layer uses the median of clear Sentinel-2 pixels.
   // Keep the 8 m sampling independent from the finer vector drawings.
   const source = paint(1792, 1024);
@@ -12,12 +26,15 @@ export function groundPaint({ map, cover, canopy }) {
   for (let i = 0; i < cover.length; i += 4) {
     const green = clamp((cover[i] - 8) / 232);
     const albedo = cover[i + 1] / 252;
-    const gain = 0.73 + 0.51 * albedo;
+    // The perspective renderer applies the local canopy shading in GLSL.
+    // Bake it into the base colour only for the Canvas map.
+    const shade = flat ? smooth(0.16, 0.88, (0.79 * cover[i]) / 255 + 0.21 * (1 - cover[i + 1] / 255)) : 0;
+    const gain = (0.73 + 0.51 * albedo) * (1 - 0.31 * shade);
     const coverMix = green * green;
     const fallow = green - coverMix;
     image.data[i] = gain * (178 - 117 * coverMix - 67 * fallow);
     image.data[i + 1] = gain * (157 - 44 * coverMix + 29 * fallow);
-    image.data[i + 2] = gain * (125 - 62 * coverMix - 109 * fallow);
+    image.data[i + 2] = gain * (125 - 62 * coverMix - 109 * fallow + 14 * shade);
     image.data[i + 3] = 255;
   }
   source.putImageData(image, 0, 0);
@@ -72,6 +89,7 @@ export function groundPaint({ map, cover, canopy }) {
   }
   ctx.scale(0.5, 0.5);
   for (const b of map.buildings) {
+    if (b[2] & 128) continue;
     path(ctx, b, 3);
     ctx.closePath();
     ctx.strokeStyle = '#504c39ba';
@@ -89,10 +107,10 @@ function shelfPaint({ shore, cover, surface }) {
   const ctx = paint(1792, 1024);
   const image = ctx.createImageData(1792, 1024);
   const palette = [
-    [124, 207, 181],
-    [29, 149, 147],
-    [14, 92, 111],
-    [12, 64, 96],
+    [123, 192, 163],
+    [41, 129, 116],
+    [25, 86, 93],
+    [18, 59, 75],
   ];
   const sand = [153, 164, 103];
   const table = new Uint8ClampedArray(385 * 3);
@@ -122,7 +140,7 @@ function shelfPaint({ shore, cover, surface }) {
 // and the rasterized canopy/roof silhouettes at regional scales.
 export function planLayers(data) {
   const { map, canopy } = data;
-  const base = groundPaint(data);
+  const base = groundPaint(data, true);
   const shelf = shelfPaint(data);
   function shape(list, start = 0) {
     const path = new Path2D();
@@ -139,10 +157,11 @@ export function planLayers(data) {
   sea.rect(-6144, -4608, 14336, 8192);
   const water = shape([...map.water, ...map.lakeIslands]);
   const rock = shape([...map.rocks, ...map.rockHoles]);
+  const exposed = shape(map.exposed || []);
   const sand = shape(map.beach);
   const groves = shape(map.groves);
   const pools = shape(map.pools);
-  const tree = ['#326342', '#548344', '#637d39', '#387854'];
+  const tree = ['#30593c', '#48713d', '#56713b', '#33684b'];
   const roads = [1, 2, 3].map(i =>
     shape(
       map.road.filter(r => r[0] === i),
@@ -164,10 +183,15 @@ export function planLayers(data) {
     ctx.clip(land, 'evenodd');
     ctx.drawImage(base, -6144, -4608, 14336, 8192);
     fill(ctx, groves, '#3657239e');
-    fill(ctx, water, '#366f68');
-    fill(ctx, sand, '#efcd93');
-    ctx.restore();
+    fill(ctx, water, '#345849');
+    fill(ctx, sand, '#e8ca98');
     fill(ctx, rock, '#675b50');
+    ctx.restore();
+    ctx.save();
+    ctx.clip(sea, 'evenodd');
+    fill(ctx, rock, '#1d3b35a9');
+    fill(ctx, exposed, '#685c51');
+    ctx.restore();
     line(ctx, roads[0], '#c4b799', 3.2);
     line(ctx, roads[1], '#ac9d80', 5.2);
     line(ctx, roads[2], '#666469', 9.4);
@@ -198,6 +222,7 @@ export function planLayers(data) {
     ctx.save();
     ctx.scale(0.5, 0.5);
     for (const b of map.buildings) {
+      if (b[2] & 128) continue;
       if (Math.abs(b[3] / 2 - v.x) > radius + 80 || Math.abs(b[4] / 2 - v.z) > radius + 80) continue;
       path(ctx, b, 3);
       ctx.closePath();

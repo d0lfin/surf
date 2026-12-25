@@ -27,9 +27,19 @@ class SriLanka(osmium.SimpleHandler):
             return
         if natural == "coastline":
             self.records["coast"].append(points)
-        elif "building" in tags and tags.get("building") not in ("no", "construction", "ruins"):
+        elif "building" in tags and tags.get("building") not in (
+            "no",
+            "construction",
+            "ruins",
+        ):
             self.records["house"].append(
-                (points, tags.get("building:levels"), tags.get("height"), tags.get("roof:shape"))
+                (
+                    points,
+                    tags.get("building:levels"),
+                    tags.get("height"),
+                    tags.get("roof:shape"),
+                    way.id,
+                )
             )
         elif tags.get("man_made") == "breakwater":
             self.records["breakwater"].append(points)

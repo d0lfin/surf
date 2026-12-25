@@ -114,6 +114,7 @@ export class Viewport {
     }
     if (mode === 'road' && spot.id === 'south-beach') return frame(-3034, 106, 92, 24, -116);
     if (mode === 'road' && spot.id === 'rock') return frame(-1608, 111, 116, 32, -122);
+    if (mode === 'road' && spot.id === 'lazy-left') return frame(3334, -337, 88, 30, -111);
     switch (mode) {
       case 'coast':
         return { x, z: c + 14, range: narrow ? 264 : 210, pitch: 54 * DEG, yaw: 31 * DEG - theta * 0.55 };

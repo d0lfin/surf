@@ -27,6 +27,9 @@ export function createWorld(canvas, assets, events) {
   const low = software || matchMedia('(max-width: 720px)').matches;
   const scene = new T.Scene();
   const base = new T.Scene();
+  // The MSAA shore target stores partially covered silhouettes. Resolve
+  // those samples against horizon haze before compositing sky and water.
+  base.background = new T.Color();
   const camera = new T.PerspectiveCamera(43, 1, 1, 50000);
   const cache = shoreCache(renderer, base, camera);
   const blend = dissolve(renderer);
@@ -116,6 +119,7 @@ export function createWorld(canvas, assets, events) {
       .lerp(vec(0.11, 0.235, 0.39), 1 - day)
       .lerp(vec(1.04, 0.611, 0.349), w * 0.81);
     u.fogTint.value.copy(u.skyLow.value).lerp(vec(0.874, 0.914, 0.92), 0.48 * day);
+    base.background.setRGB(u.fogTint.value.x, u.fogTint.value.y, u.fogTint.value.z);
   }
   function project(x, z, y = 0) {
     vecNdc.set(x, y, z).project(camera);

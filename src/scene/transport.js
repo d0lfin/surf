@@ -40,6 +40,8 @@ export function transport(data, uniforms, solid) {
         float divided=smoothstep(.35,2.7,st.z);
         float verge=mix(3.59,st.z+3.03,divided);
         float outer=1.-smoothstep(.055,.055+aa,abs(edge-verge));
+        // The north edge opens at the triangular Midigama junction.
+        if(st.x<0.) outer*=smoothstep(6.7,7.15,abs(x-3332.));
         float marking=1.-smoothstep(.063,.063+aa,abs(edge-st.z*divided));
         float line=marking*step(.5,fract(x*.151+.086));
         base=mix(base,vec3(.99,.961,.74),max(outer,line));

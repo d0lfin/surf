@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three/three.module.min.js';
 import { clamp, mix, smooth } from '../geo.js';
-import { common, texture, gridTexture, dataTexture, uniform } from './common.js';
+import { common, coverGL, texture, gridTexture, dataTexture, uniform } from './common.js';
 import { groundPaint } from './plan.js';
 import { sunGL } from './light.js';
 
@@ -151,8 +151,8 @@ export function groundData(map, hills, depth, shore, { edge, cover, canopy } = {
 }
 
 export const coastGL = /* glsl */ `
-  uniform sampler2D shoreMap,hillsMap,depthMap,edgeMap,coverMap;
-  vec2 groundUV(vec2 p){return (p+vec2(6144.,4608.))/vec2(14336.,8192.);}
+  ${coverGL}
+  uniform sampler2D shoreMap,hillsMap,depthMap,edgeMap;
   vec2 demUV(vec2 p){return (groundUV(p)*vec2(448.,256.)+.5)/vec2(449.,257.);}
   // x: signed metres (positive water). y: rock -1, soil 0, beach +1.
   vec4 coastDetail(vec2 p){
@@ -228,19 +228,22 @@ export function makeGround(data, uniforms) {
         vec3 base=texture2D(landMap,vUV).rgb;
         vec4 grit=texture2D(noiseMap,p*.125);
         float detail=1.-smoothstep(330.,1060.,length(vWorld-cameraPosition));
-        float veg=texture2D(coverMap,vUV).r;
+        vec2 measured=texture2D(coverMap,vUV).rg;
+        float veg=measured.r;
         float grass=smoothstep(.19,.62,veg+.22*(f.r-.5)+.2*(q.a-.5));
         vec3 soil=mix(vec3(.48,.412,.303),vec3(.735,.627,.434),q.r);
         vec3 green=mix(vec3(.19,.292,.128),vec3(.419,.492,.182),.57*f.a+.43*q.r);
         vec3 organic=mix(soil,green,grass);
         base=mix(base,organic,.65*detail*(1.-smoothstep(421.,478.,abs(p.y))));
         base=mix(base,mix(vec3(.105,.209,.113),vec3(.37,.437,.159),f.r),shore.w*.87);
-        float paved=smoothstep(.34,.48,shore.z);
-        vec3 gravel=mix(vec3(.704,.634,.516),vec3(.453,.422,.349),smoothstep(.68,.92,shore.z));
+        float paved=smoothstep(.275,.565,shore.z);
+        vec3 gravel=mix(vec3(.664,.593,.476),vec3(.412,.399,.36),smoothstep(.612,.944,shore.z));
         base=mix(base,gravel,paved*detail);
         base*=.777+.098*q.r+.158*f.r+.083*q.a+.048*n.a+.102*grit.a;
+        float cover=canopyShade(measured)*(.98-.34*detail)*(1.-.52*paved*detail);
+        base*=mix(vec3(.94,.94,.98),vec3(.515,.608,.703),cover);
         float wet=1.-smoothstep(-.12,4.,-d+.95*f.a);
-        vec3 sand=mix(vec3(.719,.574,.425),vec3(.959,.829,.623),smoothstep(.0,10.,-d+1.6*f.a));
+        vec3 sand=mix(vec3(.671,.54,.416),vec3(.878,.769,.594),smoothstep(.0,10.,-d+1.6*f.a));
         sand*=.863+.071*q.a+.063*f.a+.044*n.r+.111*grit.r;
         float wrack=1.-smoothstep(.0,.6,abs(d+5.+.94*n.r+f.a));
         sand*=1.-.126*wrack*smoothstep(.22,.71,f.r);
@@ -306,10 +309,13 @@ export function makeGround(data, uniforms) {
         Math.max(0, Math.abs(x - v.x) - 128),
         Math.max(0, Math.abs(z - v.z) - depth / 2)
       );
-      mesh.visible = d < v.range * 3.35 + 594;
+      // When the horizon is in frame, retain coarse relief behind the
+      // lagoon. Otherwise the far shore breaks up into strips of sky.
+      const detailed = d < v.range * 3.35 + 594;
+      mesh.visible = detailed || (v.pitch < 0.51 && d < 4500);
       if (!mesh.visible) continue;
       const metric = d + v.range * 0.54;
-      const spacing = metric < 182 ? 2 : metric < 470 ? 4 : metric < 2050 ? 8 : 16;
+      const spacing = !detailed ? 32 : metric < 182 ? 2 : metric < 470 ? 4 : metric < 2050 ? 8 : 16;
       mesh.geometry = tile(depth, Math.max(step, spacing));
     }
   }

@@ -83,7 +83,10 @@ def detail_layers(m, records):
         for p in osm_areas(records, "islet", DISTRICT)
         if not main.covers(p.representative_point())
     ]
-    sea_walls = [*osm_areas(records, "breakwater", DISTRICT), *map(poly, traces["jetties"])]
+    sea_walls = [
+        *osm_areas(records, "breakwater", DISTRICT),
+        *map(poly, traces["jetties"]),
+    ]
     # Lagoon water and its islands must survive even where a river meets the ocean.
     lakes = [project(p).intersection(BOUNDS) for p in records["lake"]]
     rivers = sh.union_all(
@@ -121,6 +124,7 @@ def detail_layers(m, records):
         strand.append(p.intersection(landing))
     rocks = sh.union_all(rock)
     m["rocks"] = rings(rocks, 0.85)
+    m["exposed"] = rings(rocks.intersection(sh.union_all([poly(r) for r in traces["exposed"]])))
     # Holes in a ring of rock (e.g. the wooded headland) must remain green.
     m["rockHoles"] = rings(sh.union_all([sh.Polygon(h) for p in parts(rocks) for h in p.interiors]))
     m["beach"] = rings(sh.union_all(strand).difference(rocks).difference(rivers))
@@ -135,13 +139,24 @@ def detail_layers(m, records):
     m["pools"] = rings(sh.union_all(pools))
     m["paths"] = traces["access"]
     for coords, kind in records["road"]:
-        if kind not in ("path", "pedestrian", "footway", "steps", "service", "track", "cycleway"):
+        if kind not in (
+            "path",
+            "pedestrian",
+            "footway",
+            "steps",
+            "service",
+            "track",
+            "cycleway",
+        ):
             continue
         p = project(sh.LineString(coords)).intersection(DISTRICT)
         for q in sh.get_parts(p):
             if q.geom_type == "LineString" and q.length > 4:
                 m["paths"].append(
-                    [3 if kind in ("service", "track") else 2, *compact(q.simplify(1).coords)]
+                    [
+                        3 if kind in ("service", "track") else 2,
+                        *compact(q.simplify(1).coords),
+                    ]
                 )
     return traces
 
@@ -231,10 +246,29 @@ def roof_spectra(folder, footprints):
     return color
 
 
+def covered_roofs(traces, folder):
+    """Keep ambiguous footprints in the database, show the observed vegetation above them."""
+    ids, x, z = np.array(traces["occluded"]).T
+    u, v = UTM(*ll(x, z))
+    col = ((u - WINDOW[0]) / 10).astype(int)
+    row = ((WINDOW[3] - v) / 10).astype(int)
+    plant = np.ones(len(ids), dtype=bool)
+    for key in CLEAR:
+
+        def band(name, step=1, key=key):
+            a = np.load(folder / "optical" / f"{key}_{name}.npy", mmap_mode="r")
+            return a[0, row // step, col // step].astype(float)
+
+        red, nir = band("red"), band("nir")
+        plant &= (band("scl", 2) == 4) & (nir - red > 0.75 * (nir + red))
+    return dict(zip(ids[plant], zip(x[plant], z[plant])))
+
+
 def buildings(m, records, folder, traces):
     # Priority: OSM, visually checked additions, then confident non-overlapping OB polygons.
     candidates = []
-    for coords, levels, height, shape in records["house"]:
+    covered = covered_roofs(traces, folder)
+    for coords, levels, height, shape, way_id in records["house"]:
         if len(coords) < 4:
             continue
         p = project(sh.Polygon(coords))
@@ -243,7 +277,8 @@ def buildings(m, records, folder, traces):
         h = float(height) if height and height.replace(".", "", 1).isdigit() else 0
         if not h and levels and levels.isdigit():
             h = int(levels) * 3.2 + (0.25 if shape == "flat" else 1.5)
-        candidates.append((p, 0, h, 5 if shape == "flat" else None))
+        under = way_id in covered and p.centroid.distance(sh.Point(covered[way_id])) < 2
+        candidates.append((p, 128 if under and not h else 0, h, 5 if shape == "flat" else None))
     for color, *r in traces["addedRoofs"]:
         candidates.append((poly(r), 2, 0, color))
     with (folder / "buildings.csv").open() as f:
@@ -301,6 +336,27 @@ def buildings(m, records, folder, traces):
         j = ds.argmin()
         if ds[j] < 9:
             hints[j] = color
+    # Second pass along the beach and both sides of the A2. Require
+    # centroid alignment so an obsolete hint cannot jump to the next lot.
+    for x, z, color in traces["reviewedRoofs"]:
+        ds = np.hypot(*(centers - [x, z]).T)
+        j = ds.argmin()
+        if ds[j] < 1:
+            hints[j] = color
+    # A couple of tanks and a lattice mast were also picked up as tall
+    # buildings. Keep their footprints as ground masks only, and use the
+    # OSM point or structure type to render the appropriate silhouette.
+    m["towers"] = []
+    for location in traces["towers"]:
+        tower = dict(location)
+        ds = np.hypot(*(centers - [tower["x"], tower["z"]]).T)
+        j = int(ds.argmin())
+        if ds[j] < 7 and max(kept[j][2], predicted[j]) > 18:
+            tower["building"] = j
+            tower["height"] = float(kept[j][2] or predicted[j])
+            if "roof" in tower:
+                hints[j] = tower["roof"]
+        m["towers"].append(tower)
     # Source flag encodes footprint (0 OSM / 1 OB / 2 visual) and height
     # (0 inferred / 4 Open Buildings Temporal / 8 OSM). Roof tone is
     # tagged separately: Sentinel-2 (16), traced (32), OSM flat roof (64).

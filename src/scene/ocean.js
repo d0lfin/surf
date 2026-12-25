@@ -122,11 +122,11 @@ vec3 waterColour(float d,float bed,float light,float bottom,float noise,float fr
   float clarity=sat(light*1.16+.085*(fractal-.5));
   float shelf=mix(d/contrast,8.+174.*pow(1.-clarity,1.52),near*.67*smoothstep(3.,21.,d));
   float dp=max(0.,shelf+offset);
-  float rock=smoothstep(.02,.84,-bed);
+  float rock=smoothstep(.02,.94,-bed*(.74+.54*fractal));
   reef=max(rock,(1.-smoothstep(.055,.465,clarity))*smoothstep(3.,22.,d)*(1.-smoothstep(138.,335.,d)));
-  vec3 c=mix(vec3(.482,.799,.69),vec3(.088,.551,.527),smoothstep(.0,46.,dp));
-  c=mix(c,vec3(.034,.32,.398),smoothstep(35.,170.,dp+.69*bottom));
-  c=mix(c,vec3(.031,.203,.311),smoothstep(119.,397.,dp));
+  vec3 c=mix(vec3(.481,.751,.638),vec3(.162,.507,.456),smoothstep(.0,46.,dp));
+  c=mix(c,vec3(.099,.336,.364),smoothstep(35.,170.,dp+.69*bottom));
+  c=mix(c,vec3(.071,.23,.293),smoothstep(119.,397.,dp));
   c=mix(c,vec3(.063,.233,.226)+vec3(.096,.152,.117)*fractal,reef*.72);
   c=mix(c,vec3(.771,.801,.63),(1.-rock)*.79*(1.-smoothstep(-.4,6.,d)));
   c=mix(c,vec3(.155,.275,.232),rock*.46);
@@ -137,7 +137,7 @@ vec3 waterColour(float d,float bed,float light,float bottom,float noise,float fr
 }
 vec3 estuary(vec2 p,float d,float q,float fine){
   float band=texture2D(noiseMap,p*.00162).r;
-  vec3 c=mix(vec3(.159,.321,.287),vec3(.267,.426,.346),smoothstep(.1,.93,band));
+  vec3 c=mix(vec3(.121,.237,.216),vec3(.238,.337,.267),smoothstep(.1,.93,band));
   c=mix(c,vec3(.474,.518,.346),.54*(1.-smoothstep(.0,15.,d)));
   return c+.061*(q-.5)+.046*(fine-.5);
 }

@@ -14,6 +14,7 @@ import { windLayer } from './ui/wind.js';
 import { markers, spotSelector } from './ui/locations.js';
 import { imagery } from './ui/imagery.js';
 
+const mapVersion = new URL(import.meta.url).searchParams.get('v');
 const packed = {
   'map/shore.bin': 3584 * 2048,
   'map/edge.bin': 3584 * 1280 * 4,
@@ -22,7 +23,7 @@ const packed = {
 };
 
 async function read(path, version = '') {
-  if (path.startsWith('map/')) version = '20261225';
+  if (path.startsWith('map/')) version = mapVersion;
   const url = './data/' + path + (version ? '?v=' + encodeURIComponent(version) : '');
   const response = await fetch(url, { cache: path.endsWith('index.json') ? 'no-cache' : 'default' });
   if (!response.ok) throw new Error('Не загружен файл ' + path + ' (' + response.status + ')');

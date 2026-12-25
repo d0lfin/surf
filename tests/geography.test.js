@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { project } from '../src/geo.js';
 import { groundData } from '../src/scene/ground.js';
 import { roofs } from '../src/scene/plan.js';
+import { prefab } from '../src/scene/prefabs.js';
 import { extent, referenceAt, acquisition } from '../src/ui/imagery.js';
 
 const file = path => readFileSync(new URL('../data/' + path, import.meta.url));
@@ -96,6 +97,102 @@ test('real footprints retain their polygons, source flags and a dry foundation',
   assert.ok(sources[0] > 5900 && sources[1] > 3000 && sources[2] > 0);
   assert.ok(elevations[1] > 5000 && elevations[2] >= 15);
   assert.ok(complex > 800 && measuredColour > 300);
+});
+
+test('surveyed roof colours and canopy occlusion resolve to unique, matching footprints', () => {
+  const { reviewedRoofs, occluded } = json('../scripts/map/traces');
+  const footprints = map.buildings.map(([height, style, flags, ...ring]) => {
+    let area = 0,
+      cx = 0,
+      cz = 0;
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const cross = ring[j] * ring[i + 1] - ring[i] * ring[j + 1];
+      area += cross;
+      cx += (ring[j] + ring[i]) * cross;
+      cz += (ring[j + 1] + ring[i + 1]) * cross;
+    }
+    // The survey stores rounded polygon centroids in metres. The ring
+    // has half-metre coordinates and the cross sum is twice its area.
+    return { x: cx / (6 * area), z: cz / (6 * area), height, style, flags };
+  });
+  const visible = footprints.filter(b => b.flags & 32);
+  const hidden = footprints.filter(b => b.flags & 128);
+  const used = new Set();
+  function match(candidates, x, z, tolerance) {
+    const hits = candidates.filter(b => (b.x - x) ** 2 + (b.z - z) ** 2 < tolerance ** 2);
+    assert.equal(hits.length, 1, `footprint near ${x}, ${z}`);
+    assert.ok(!used.has(hits[0]));
+    used.add(hits[0]);
+    return hits[0];
+  }
+  assert.ok(visible.length >= 500 && reviewedRoofs.length >= 450);
+  for (const [x, z, style] of reviewedRoofs) {
+    const b = match(visible, x, z, 1);
+    assert.equal(b.style, style);
+    assert.equal(b.flags & 240, 32);
+  }
+  assert.equal(hidden.length, occluded.length);
+  assert.equal(new Set(occluded.map(([id]) => id)).size, occluded.length);
+  for (const [, x, z] of occluded) {
+    const b = match(hidden, x, z, 2);
+    assert.equal(b.flags & 3, 0);
+    assert.equal(b.flags & 120, 0);
+    assert.ok(pixel(b.x, b.z)[0] > 190);
+  }
+});
+
+test('sand tongues at Chickens and Midigama stay below water between distinct rock ledges', () => {
+  for (const [x, z] of [
+    [3414, -170],
+    [3413, -165],
+    [1345, 216],
+    [1350, 222],
+  ]) {
+    assert.ok(distance(x, z) > 6);
+    assert.ok(surface(x, z) > 0.65 && height(x, z) < 0);
+  }
+  for (const [x, z] of [
+    [3394, -154],
+    [3433, -168],
+    [1255, 319],
+  ]) {
+    assert.ok(distance(x, z) > 12 && surface(x, z) < -0.7);
+  }
+  assert.ok(map.exposed.length >= 20);
+  assert.ok(map.shoals.length >= 3);
+  // The brown bar near Plantations is not a permanent rocky outcrop.
+  assert.ok(Math.abs(surface(4499, -236)) < 0.2);
+});
+
+test('mapped utility structures replace their duplicate houses and the clock clears A2 traffic', () => {
+  const replaced = new Set();
+  for (const tower of map.towers) {
+    const { x, z, kind, building, roof, osm } = tower;
+    assert.match(osm, /^(node|way)\/\d+$/);
+    assert.ok(distance(x, z) < -3 && tower.height > 0);
+    const geo = prefab(kind, roof);
+    geo.computeBoundingBox();
+    assert.ok(Number.isFinite(geo.boundingSphere.radius));
+    assert.ok(geo.boundingBox.max.y >= 8);
+    if (building != null) {
+      assert.equal(map.buildings[building][0], Math.round(tower.height * 10));
+      assert.equal(replaced.has(building), false);
+      replaced.add(building);
+    }
+    if (kind === 'clock') {
+      const positions = geo.getAttribute('position');
+      const c = Math.cos(0.41),
+        s = Math.sin(0.41);
+      for (let i = 0; i < positions.count; i++) {
+        const a = x + c * positions.getX(i) - s * positions.getZ(i);
+        const b = z + s * positions.getX(i) + c * positions.getZ(i);
+        const slope = (road(a + 2) - road(a - 2)) / 4;
+        assert.ok((road(a) - b) / Math.hypot(slope, 1) > 4.4);
+      }
+    }
+  }
+  assert.deepEqual(map.towers.map(t => t.kind).sort(), ['clock', 'mast', 'mast', 'tank', 'tank']);
+  assert.equal(replaced.size, 3);
 });
 
 test('canopy samples are unique, on land and retain the distinction between maxima and infill', () => {
