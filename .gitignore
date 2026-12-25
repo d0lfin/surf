@@ -3,3 +3,6 @@ node_modules/
 *.log
 .cache/
 data/.collect-*
+
+__pycache__/
+.ruff_cache/

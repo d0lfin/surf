@@ -1,0 +1,407 @@
+import { windowFor } from './dates.js';
+import { DEG, ROT, clamp } from './geo.js';
+import { solarPosition, sunTimes } from './sun.js';
+import { prepareSpot, breakAt } from './break.js';
+import { makeForecast } from './forecast.js';
+import { createWorld } from './scene/world.js';
+import { $, attachIcons, switchIcon } from './ui/format.js';
+import { timeline, defaultTime } from './ui/timeline.js';
+import { panel } from './ui/panel.js';
+import { guide } from './ui/guide.js';
+import { windLayer } from './ui/wind.js';
+import { markers, spotSelector } from './ui/locations.js';
+
+async function read(path, version = '') {
+  const url = './data/' + path + (version ? '?v=' + encodeURIComponent(version) : '');
+  const response = await fetch(url, { cache: path.endsWith('index.json') ? 'no-cache' : 'default' });
+  if (!response.ok) throw new Error('Не загружен файл ' + path + ' (' + response.status + ')');
+  if (path === 'map/shore.bin') {
+    const bytes = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    if (bytes.byteLength !== 3584 * 2048) throw Error('Размер маски берега не совпадает с сеткой');
+    return new Uint8Array(bytes);
+  }
+  return path.endsWith('.json') ? response.json() : new Uint8Array(await response.arrayBuffer());
+}
+
+async function start() {
+  const schedule = read('forecast/index.json').then(async index => {
+    const data = {};
+    await Promise.all(
+      Object.entries(index.sources).map(async ([id, source]) => {
+        data[id] = await read('forecast/' + id + '.json', source.fetchedAt);
+      })
+    );
+    return { index, data };
+  });
+  const [catalogue, rawSpots, local, hills, depth, island, relief, shore, { index, data }] = await Promise.all(
+    [
+      'sources.json',
+      'spots.json',
+      'map/local.json',
+      'map/hills.bin',
+      'map/depth.bin',
+      'map/island.json',
+      'map/relief.bin',
+      'map/shore.bin',
+    ]
+      .map(path => read(path))
+      .concat(schedule)
+  );
+  const forecast = makeForecast(catalogue, data);
+  const spots = rawSpots.map(spot => prepareSpot(spot, depth));
+  const assets = { local, hills, depth, island, relief, shore };
+  const reference = windowFor(index.day);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let now = defaultTime(index.day);
+  let id = 0,
+    mode = 'map',
+    state,
+    world,
+    paused = reduced,
+    hidden = false;
+  let request = 0,
+    dirty = true,
+    started = false,
+    t = 0.7,
+    lastFrame = null,
+    toast;
+  const canvas = $('view');
+  $('status').textContent = 'Строим побережье…';
+  const actions = {
+    redraw,
+    manual() {
+      world.release?.();
+      world.options.follow = false;
+      activeMode('free');
+    },
+    constrain(v) {
+      // The national terrain permits inspection of the whole island.
+      const distance = clamp(v.range, 30, 960000);
+      const east = Math.cos(ROT) * v.x - Math.sin(ROT) * v.z;
+      const south = Math.sin(ROT) * v.x + Math.cos(ROT) * v.z;
+      const x = clamp(east, -103000 - distance * 0.17, 180000 + distance * 0.17);
+      const z = clamp(south, -436000 - distance * 0.1, 21500 + distance * 0.15);
+      v.x = Math.cos(ROT) * x + Math.sin(ROT) * z;
+      v.z = -Math.sin(ROT) * x + Math.cos(ROT) * z;
+    },
+    minRange(v) {
+      if (v.x < -4750 || v.x > 6200 || v.z > 2200 || v.z < -2600) return 4600;
+      const height = world.terrain.height(v.x, v.z);
+      return height > 0 ? Math.max(33, height * 4.5) : 7;
+    },
+    zoom() {
+      redraw();
+    },
+  };
+  const test = document.createElement('canvas').getContext('webgl2');
+  const debug = test?.getExtension('WEBGL_debug_renderer_info');
+  const cpu = debug && /swiftshader|llvmpipe|software/i.test(test.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+  test?.getExtension('WEBGL_lose_context')?.loseContext();
+  if (canvas.getContext('webgl2', { antialias: !cpu, alpha: false, powerPreference: 'high-performance' })) {
+    world = createWorld(canvas, assets, actions);
+  } else {
+    const { flatWorld } = await import('./scene/flat.js');
+    world = flatWorld(canvas, assets, actions);
+    $('mode').hidden = false;
+    document.body.classList.add('flat');
+  }
+  world.resize(innerWidth, innerHeight);
+  const controls = world.controls;
+  const help = guide(catalogue, index);
+  const timelineView = timeline(index, setTime);
+  const info = panel(index, () => help.open('sources'));
+  const buttons = Array.from(document.querySelectorAll('[data-view]'));
+  const labels = markers(world, spots, choose, () => {
+    id = 0;
+    update();
+    preset('map');
+  });
+  const selector = spotSelector(spots, choose);
+  const wind = windLayer(world);
+  let speedTime = 0;
+  function setCycle(on) {
+    speedTime = 0;
+    $('cycle').checked = on;
+    document.body.dataset.cycle = String(on);
+    if (on && paused) pause(false);
+    if (on && now >= reference.end) setTime(reference.start, 'cycle');
+    timelineView.update(state);
+    redraw();
+  }
+
+  function redraw() {
+    dirty = true;
+    if (started && !document.hidden && !request) request = requestAnimationFrame(loop);
+  }
+  function queue() {
+    if (!document.hidden && !request) request = requestAnimationFrame(loop);
+  }
+  function loop(ms) {
+    request = 0;
+    if (document.hidden) return;
+    if (world.busy?.()) {
+      queue();
+      return;
+    }
+    if (!paused && lastFrame !== null && ms - lastFrame < 1000 / 61 && !dirty) {
+      queue();
+      return;
+    }
+    if (!paused && lastFrame !== null) {
+      const seconds = Math.min(3, Math.max(0, ms - lastFrame) / 1000);
+      t += seconds;
+      if ($('cycle').checked) {
+        speedTime += seconds;
+        const steps = Math.floor(speedTime / 0.5);
+        if (steps > 0) {
+          speedTime -= steps * 0.5;
+          setTime(now + steps * 300000, 'cycle');
+          if (now >= reference.end) setCycle(false);
+        }
+      }
+    }
+    lastFrame = ms;
+    const wasDirty = dirty;
+    dirty = false;
+    const moving = world.draw(ms, t);
+    // When freely exploring a reef, use the closest station for the detailed
+    // displacement field and people. Keep an explicitly opened card pinned.
+    const v = controls.view;
+    if (mode === 'free' && !world.options.panel && v.range < 590 && !world.uniforms.island.value) {
+      const dist = s => Math.hypot(s.x - v.x, s.z - v.z);
+      let nearest = id;
+      for (let i = 0; i < spots.length; i++) {
+        if (dist(spots[i]) < dist(spots[nearest])) nearest = i;
+      }
+      if (nearest !== id && dist(spots[nearest]) + 26 < dist(spots[id])) {
+        id = nearest;
+        update();
+      }
+    }
+    if (!hidden) wind.draw(state.weather, t);
+    labels.draw(wasDirty);
+    if (!paused || moving || dirty) queue();
+  }
+  function activeMode(name) {
+    mode = name;
+    for (const b of buttons) b.setAttribute('aria-pressed', String(name === b.dataset.view));
+    document.body.dataset.camera = mode;
+  }
+  function notify(message) {
+    clearTimeout(toast);
+    $('notice').textContent = message;
+    $('notice').hidden = false;
+    toast = setTimeout(() => ($('notice').hidden = true), 3600);
+  }
+  function update() {
+    const weather = forecast.at(now);
+    const raw = forecast.rawAt(now);
+    const waves = spots.map(s => breakAt(s, weather));
+    const wave = waves[id],
+      spot = spots[id];
+    const light = solarPosition(now, spot.lat, spot.lon);
+    const solar = sunTimes(now, spot.lat, spot.lon);
+    state = { time: now, weather, raw, waves, wave, spot, id, light, solar };
+    world.setWaves(wave, weather, waves);
+    world.sunlight(light, weather);
+    timelineView.update(state);
+    info.update(state);
+    selector.update(state);
+    labels.update(state);
+    document.body.dataset.daylight = light.altitude > -0.833 ? 'day' : 'night';
+    redraw();
+  }
+  function setTime(next, action) {
+    if (!Number.isFinite(next)) return;
+    if (action !== 'cycle' && $('cycle').checked) setCycle(false);
+    now = clamp(next, reference.start, reference.end);
+    update();
+    if (action === 'rise' || action === 'set') {
+      activeMode('sun');
+      world.options.follow = false;
+      const sun = state.light;
+      controls.fly(
+        { x: state.wave.x, z: state.wave.z, range: 57, pitch: 9 * DEG, yaw: sun.azimuth * DEG - ROT },
+        1240
+      );
+    } else if (mode === 'wave' || mode === 'surf') {
+      const v = controls.preset(mode, state.wave, world.terrain);
+      Object.assign(controls.target, { x: v.x, z: v.z });
+    }
+    if (action !== 'cycle' || now >= reference.end) remember();
+  }
+  function setPanel(show) {
+    world.options.panel = show;
+    info.setOpen(show);
+    redraw();
+  }
+  function preset(name, instant = false, keepPanel = false) {
+    selector.hide();
+    if (!keepPanel) setPanel(false);
+    activeMode(name);
+    world.options.follow = name === 'wave';
+    const target = controls.preset(name, state.wave, world.terrain);
+    if (instant) controls.jump(target);
+    else controls.fly(target, name === 'wave' ? 1620 : 1370);
+    remember();
+  }
+  function choose(n, instant = false) {
+    id = n;
+    setPanel(true);
+    update();
+    preset('wave', instant, true);
+  }
+  function remember() {
+    if (!started) return;
+    const url = new URL(location.href);
+    if (world.options.panel) {
+      url.hash = state.spot.id + '?time=' + now;
+    } else url.hash = '';
+    if (url.href !== location.href) history.replaceState(null, '', url);
+  }
+  function readHash() {
+    const [key, search] = location.hash.slice(1).split('?');
+    const n = spots.findIndex(s => s.id === key);
+    if (n === -1) return false;
+    const stamp = Number(new URLSearchParams(search).get('time'));
+    if (stamp >= reference.start && stamp <= reference.end) now = stamp;
+    choose(n, !started);
+    return true;
+  }
+  function pause(on) {
+    paused = on;
+    if (started && on) remember();
+    lastFrame = null;
+    switchIcon($('pause'), on ? 'play' : 'pause');
+    const label = on ? 'Продолжить' : 'Пауза';
+    $('pause').title = label + ' (пробел)';
+    $('pause').setAttribute('aria-label', label);
+    redraw();
+  }
+  function clean(on) {
+    selector.hide();
+    hidden = on;
+    $('interface').hidden = on;
+    $('restore').hidden = !on;
+    if (!on) redraw();
+  }
+  for (const button of buttons) button.onclick = () => preset(button.dataset.view);
+  $('home').onclick = () => {
+    id = 0;
+    update();
+    preset('map');
+  };
+  $('readout').onclick = () => choose(id);
+  $('close-panel').onclick = () => {
+    setPanel(false);
+    remember();
+  };
+  $('share').onclick = async () => {
+    remember();
+    try {
+      await navigator.clipboard.writeText(location.href);
+      notify('Ссылка на спот и время скопирована');
+    } catch {
+      notify('Ссылка на этот спот и время в адресной строке');
+    }
+  };
+  $('pause').onclick = () => pause(!paused);
+  $('hide').onclick = () => clean(true);
+  $('restore').onclick = () => clean(false);
+  $('closer').onclick = () => controls.zoom(0.58);
+  $('farther').onclick = () => controls.zoom(1 / 0.58);
+  $('compass').onclick = () => {
+    world.release?.();
+    activeMode('free');
+    world.options.follow = false;
+    controls.fly({ ...controls.view, yaw: -ROT, pitch: Math.max(controls.view.pitch, 40 * DEG) }, 680);
+  };
+  $('cycle').onchange = event => {
+    setCycle(event.target.checked);
+    selector.hide();
+    if (event.target.checked) notify('Час за 6 секунд · остановить можно ползунком времени');
+  };
+  $('show-wind').onchange = event => {
+    const v = controls.view;
+    if (event.target.checked && (world.uniforms.island.value || v.range <= 120 || v.pitch <= 0.3))
+      preset('map');
+    selector.hide();
+    redraw();
+  };
+  $('show-spots').onchange = redraw;
+  $('show-reef').onchange = e => {
+    world.uniforms.showReef.value = Number(e.target.checked);
+    if (e.target.checked && world.uniforms.island.value) preset('map');
+    redraw();
+  };
+  $('show-surfers').onchange = e => {
+    world.options.surfers = e.target.checked;
+    redraw();
+  };
+  window.addEventListener('keydown', e => {
+    if ($('guide').open) return;
+    if (e.key === 'Escape') {
+      if (hidden) clean(false);
+      else if (!$('layer-list').hidden || !$('spot-list').hidden) selector.hide();
+      else if (world.options.panel) {
+        setPanel(false);
+        remember();
+      }
+      return;
+    }
+    if (e.target.tagName === 'INPUT' || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.code === 'Space') {
+      if (e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
+      e.preventDefault();
+      pause(!paused);
+    }
+    if (e.code === 'KeyH') clean(!hidden);
+    if (e.key === '+' || e.key === '=') controls.zoom(0.65);
+    if (e.key === '-') controls.zoom(1 / 0.65);
+    if (/^[1-7]$/.test(e.key)) {
+      const button = buttons[Number(e.key) - 1];
+      if (button.getClientRects().length) preset(button.dataset.view);
+    }
+  });
+  window.addEventListener('resize', () => {
+    world.resize(innerWidth, innerHeight);
+    if (mode === 'island' || mode === 'map') controls.jump(controls.preset(mode, state.wave, world.terrain));
+    redraw();
+  });
+  window.addEventListener('hashchange', () => {
+    if (!readHash()) preset('map');
+  });
+  document.addEventListener('visibilitychange', () => {
+    lastFrame = null;
+    if (document.hidden) {
+      cancelAnimationFrame(request);
+      request = 0;
+    } else redraw();
+  });
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    notify('Графический контекст потерян. Восстанавливаем карту…');
+  });
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
+  if (!readHash()) {
+    update();
+    preset('map', true);
+  }
+  pause(paused);
+  world.draw(performance.now(), t);
+  started = true;
+  $('loading').hidden = true;
+  $('interface').hidden = false;
+  labels.draw(true);
+  document.body.dataset.ready = 'true';
+  document.fonts.ready.then(redraw);
+  redraw();
+}
+
+attachIcons();
+$('retry').onclick = () => location.reload();
+start().catch(error => {
+  console.error(error);
+  $('status').textContent = 'Не удалось построить карту. ' + error.message;
+  $('retry').hidden = false;
+});

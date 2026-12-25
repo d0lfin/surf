@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#103844" />
+    <meta
+      name="description"
+      content="Трёхмерная карта сёрф-спотов Ахангамы на южном побережье Шри-Ланки. Волны, ветер, период свелла и свет по местному времени."
+    />
+    <title>Ahangama — Волны Шри-Ланки</title>
+    <link rel="icon" href="./assets/sun.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="./assets/fonts/onest-cyrillic-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="./assets/fonts/onest-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./src/main.js"></script>
+  </head>
+  <body>
+    <main>
+      <canvas id="view" aria-label="Интерактивная карта побережья Шри-Ланки" tabindex="0"></canvas>
+      <div id="loading" role="status">
+        <img src="./assets/sun.svg" width="64" height="56" alt="" />
+        <strong>Ahangama</strong>
+        <span id="status">Загружаем побережье…</span>
+        <button id="retry" hidden>Повторить</button>
+      </div>
+      <noscript>Чтобы открыть карту, включите JavaScript в браузере.</noscript>
+      <div id="interface" hidden>
+        <canvas id="wind-map" aria-hidden="true" hidden></canvas>
+        <span class="glass" id="wind-key" hidden><i data-icon="wind"></i><span></span></span>
+        <div id="markers" aria-label="Споты на карте"></div>
+        <header class="brand">
+          <button id="home" title="Показать Ахангаму" aria-label="Показать Ахангаму">
+            <img src="./assets/sun.svg" width="50" height="44" alt="" />
+            <span>Ahangama<small>Шри-Ланка</small></span>
+          </button>
+          <button id="spots" class="glass" aria-controls="spot-list" aria-expanded="false">
+            <i data-icon="map-pin"></i>Споты <span id="total"></span><i data-icon="chevron-down"></i>
+          </button>
+        </header>
+
+        <section id="timeline" class="glass" aria-label="День и время в Шри-Ланке">
+          <div id="dates">
+            <button type="button" class="arrow" id="prev" title="Предыдущий день" aria-label="Предыдущий день">
+              <i data-icon="chevron-left"></i>
+            </button>
+            <div id="day-track" role="group" aria-label="Выбор дня"></div>
+            <button type="button" class="arrow" id="next" title="Следующий день" aria-label="Следующий день">
+              <i data-icon="chevron-right"></i>
+            </button>
+          </div>
+          <div class="hours">
+            <div id="clock">
+              <i data-icon="sun" id="weather-icon"></i>
+              <div><output for="hour" id="time">12:00</output><span id="date-label"></span></div>
+            </div>
+            <div id="hour-track">
+              <div class="rail"><div class="daylight"></div></div>
+              <div class="ticks" aria-hidden="true"></div>
+              <input
+                id="hour"
+                type="range"
+                min="0"
+                max="47"
+                step="1"
+                value="24"
+                aria-label="Время в Шри-Ланке, UTC+5:30"
+              />
+              <div class="time-labels" aria-hidden="true">
+                <span>00</span><span>03</span><span>06</span><span>09</span><span>12</span><span>15</span
+                ><span>18</span><span>21</span><span>24</span>
+              </div>
+            </div>
+            <button id="now" title="Ближайшее получасовое деление по времени Шри-Ланки">
+              <i data-icon="locate-fixed"></i>Сейчас
+            </button>
+          </div>
+          <div id="stale" hidden></div>
+        </section>
+
+        <div id="tools" class="glass controls">
+          <button id="pause" aria-label="Пауза" title="Пауза (пробел)"><i data-icon="pause"></i></button>
+          <button
+            id="layers"
+            aria-label="Слои карты"
+            title="Слои карты"
+            aria-controls="layer-list"
+            aria-expanded="false"
+          >
+            <i data-icon="layers-2"></i>
+          </button>
+          <button id="hide" aria-label="Скрыть интерфейс" title="Скрыть интерфейс (H)">
+            <i data-icon="expand"></i>
+          </button>
+          <button id="help" aria-label="Справка и источники" title="Справка и источники">
+            <i data-icon="info"></i>
+          </button>
+        </div>
+        <section id="layer-list" class="glass popover" hidden aria-label="Слои карты">
+          <h2>Слои карты</h2>
+          <label
+            ><i data-icon="map-pin"></i>Названия спотов<input id="show-spots" type="checkbox" checked
+          /></label>
+          <label><i data-icon="surf"></i>Сёрферы<input id="show-surfers" type="checkbox" checked /></label>
+          <label><i data-icon="wind"></i>Ветер на карте<input id="show-wind" type="checkbox" /></label>
+          <label><i data-icon="layers"></i>Изобаты<input id="show-reef" type="checkbox" /></label>
+          <p>
+            Стрелки показывают, куда дует ветер в районе Ахангамы. Шаг сетки глубин GMRT около 61 м. Для
+            навигации не подходит.
+          </p>
+          <label><i data-icon="clock-3"></i>Ход времени<input id="cycle" type="checkbox" /></label>
+          <p>Час за 6 секунд. Выбор времени вручную остановит перемотку.</p>
+        </section>
+
+        <section class="glass popover" id="spot-list" aria-label="Выбрать спот" hidden>
+          <div class="search">
+            <i data-icon="search"></i
+            ><input
+              id="query"
+              type="search"
+              autocomplete="off"
+              placeholder="Найти спот или пляж"
+              aria-label="Найти спот или пляж"
+            />
+            <button class="icon-button" id="close-list" aria-label="Закрыть список">
+              <i data-icon="x"></i>
+            </button>
+          </div>
+          <div id="results"></div>
+        </section>
+
+        <div id="map-tools">
+          <button class="glass" id="compass" aria-label="Повернуть на север" title="Север сверху">
+            <span>С</span>
+            <svg width="26" height="27" viewBox="0 0 26 27">
+              <path d="M13 1 19 15 13 13 7 15Z" fill="#ffdb8d" />
+              <path d="M13 26 7 12 13 14 19 12Z" fill="#e1f3eb" />
+            </svg>
+          </button>
+          <div class="glass controls zoom">
+            <button id="closer" aria-label="Приблизить" title="Приблизить (+)"><i data-icon="plus"></i></button>
+            <button id="farther" aria-label="Отдалить" title="Отдалить (−)"><i data-icon="minus"></i></button>
+          </div>
+        </div>
+
+        <aside class="glass" id="spot-panel" aria-label="Условия на споте" hidden>
+          <div id="panel-header">
+            <button id="details-toggle" aria-expanded="true" aria-controls="panel-body">
+              <span id="pin-name"></span><i data-icon="chevron-up"></i>
+            </button>
+            <button id="share" class="icon-button" aria-label="Скопировать ссылку" title="Скопировать ссылку">
+              <i data-icon="link"></i>
+            </button>
+            <button id="close-panel" class="icon-button" aria-label="Закрыть карточку" title="Закрыть карточку">
+              <i data-icon="x"></i>
+            </button>
+          </div>
+          <div id="pin-subtitle"></div>
+          <div id="summary"></div>
+          <div id="panel-body"></div>
+        </aside>
+
+        <button id="readout" title="Открыть прогноз для этого спота">
+          <span class="spot-heading"><span id="readout-title"></span><i data-icon="chevron-right"></i></span>
+          <span id="conditions"></span>
+        </button>
+        <div id="solar">
+          <div class="suncycle">
+            <button id="rise" title="Показать восход"><i data-icon="sunrise"></i><span></span></button>
+            <button id="set" title="Показать закат"><i data-icon="sunset"></i><span></span></button>
+          </div>
+          <button id="credits">© OpenStreetMap · GMRT · Open-Meteo</button>
+        </div>
+        <nav class="glass" id="presets" aria-label="Ракурс">
+          <button data-view="island" title="Вся Шри-Ланка (1)">
+            <i data-icon="earth"></i><span>Остров</span>
+          </button>
+          <button data-view="map" title="Карта спотов (2)"><i data-icon="map"></i><span>Карта</span></button>
+          <button data-view="coast" title="Вид с высоты (3)">
+            <i data-icon="binoculars"></i><span>С высоты</span>
+          </button>
+          <button data-view="beach" title="На пляже (4)"><i data-icon="tree-palm"></i><span>Пляж</span></button>
+          <button data-view="road" title="Матара-роуд (5)">
+            <i data-icon="bus-front"></i><span>Дорога</span>
+          </button>
+          <button data-view="surf" title="У кромки воды (6)">
+            <i data-icon="waves"></i><span>Прибой</span>
+          </button>
+          <button data-view="wave" title="Следовать за сёрфером (7)">
+            <i data-icon="surf"></i><span>На волне</span>
+          </button>
+        </nav>
+        <div id="notice" role="status" hidden></div>
+        <div id="mode" hidden>Режим 2D · WebGL 2 недоступен</div>
+      </div>
+      <button id="restore" class="glass" title="Показать интерфейс (H)" aria-label="Показать интерфейс" hidden>
+        <i data-icon="shrink"></i>
+      </button>
+    </main>
+    <dialog id="guide" class="glass" aria-labelledby="guide-title">
+      <div class="guide-head">
+        <h2 id="guide-title">О карте</h2>
+        <button id="dismiss" class="icon-button" aria-label="Закрыть"><i data-icon="x"></i></button>
+      </div>
+      <div id="guide-tabs" role="group" aria-label="Разделы справки">
+        <button data-guide="controls">Управление</button>
+        <button data-guide="model">Модель</button>
+        <button data-guide="sources">Источники</button>
+      </div>
+      <div id="guide-content"></div>
+    </dialog>
+  </body>
+</html>

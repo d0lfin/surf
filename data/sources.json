@@ -34,7 +34,7 @@
       "ocean": "ncep_gfswave016",
       "air": "ncep_gfs_global",
       "label": "GFS Wave · GFS",
-      "url": "https://polar.ncep.noaa.gov/waves/index.php"
+      "url": "https://www.nco.ncep.noaa.gov/pmb/products/gfs/#GFSwave"
     },
     {
       "id": "dwd",
@@ -237,6 +237,24 @@
       "type": "licensed",
       "url": "https://stormglass.io/",
       "use": "Возможный API морских условий. Нужны ключ и права на публикацию."
+    },
+    {
+      "name": "Surf South Sri Lanka",
+      "type": "guide",
+      "url": "https://surfsouthsrilanka.com/south-beach-surf-point/",
+      "use": "Описание South Beach у Kathaluwa и соседней левой волны."
+    },
+    {
+      "name": "Wave Safari",
+      "type": "guide",
+      "url": "https://www.wavesafari.com/south-beach-2/",
+      "use": "Координаты и особенности South Beach."
+    },
+    {
+      "name": "SaltyBed",
+      "type": "guide",
+      "url": "https://www.saltybed.com/spots/7M5j/south-beach/surf-guide",
+      "use": "Сверка местоположения и экспозиции South Beach."
     }
   ]
 }

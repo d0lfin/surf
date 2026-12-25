@@ -1,0 +1,410 @@
+[
+  {
+    "id": "south-beach",
+    "name": "South Beach",
+    "lon": 80.33686,
+    "lat": 5.98124,
+    "bottom": "deep",
+    "side": "both",
+    "normal": 199,
+    "width": 194,
+    "exposure": 0.86,
+    "priority": 12,
+    "reference": "south",
+    "note": "Напротив Kathaluwa West Beach и отеля The South Beach. Глубокий риф, плавные левые и правые волны. Открытый берег чувствителен к дневному ветру.",
+    "links": {
+      "waveSafari": "https://www.wavesafari.com/south-beach-2/",
+      "saltyBed": "https://www.saltybed.com/spots/7M5j/south-beach/surf-guide",
+      "surfSouth": "https://surfsouthsrilanka.com/south-beach-surf-point/"
+    },
+    "also": "Kathaluwa West Beach · The South Beach"
+  },
+  {
+    "id": "kathaluwa",
+    "name": "Kathaluwa Left",
+    "also": "Sticks Break, Kathaluwa",
+    "lon": 80.34005,
+    "lat": 5.97879,
+    "bottom": "shallow",
+    "side": "left",
+    "normal": 197,
+    "width": 144,
+    "exposure": 1.04,
+    "priority": 4,
+    "reference": "guide",
+    "note": "Левая на мелком рифе у мыса между South Beach и Кабаланой. Условное название. В путеводителях также встречается Sticks Break.",
+    "links": {
+      "surfSouth": "https://surfsouthsrilanka.com/south-west-surf-points/sticks-break-kathaluwa/"
+    }
+  },
+  {
+    "id": "momos",
+    "name": "Momo’s",
+    "lon": 80.3436,
+    "lat": 5.97804,
+    "bottom": "reef",
+    "side": "right",
+    "normal": 199,
+    "width": 114,
+    "exposure": 0.97,
+    "priority": 2,
+    "reference": "guide",
+    "note": "Правая над рифом западнее Кабаланы. Сильнее раскрывается при южном свелле.",
+    "links": {
+      "lankaGuide": "https://lankasurf.com/ahangama#surfmap:~:text=Momo%27s"
+    }
+  },
+  {
+    "id": "rock",
+    "name": "The Rock",
+    "lon": 80.34753,
+    "lat": 5.9765,
+    "bottom": "shallow",
+    "side": "both",
+    "normal": 204,
+    "width": 182,
+    "exposure": 1.14,
+    "priority": 10,
+    "reference": "surfline",
+    "note": "Мощный пик у западного края Кабаланы. Волна раскрывается в обе стороны, на отливе над рифом мало воды.",
+    "links": {
+      "surfForecast": "https://www.surf-forecast.com/breaks/The-Rock-Kabalana/forecasts/latest/six_day",
+      "surfline": "https://www.surfline.com/surf-report/the-rock/60428abd890fe2578439c1dd",
+      "lankaSurf": "https://lankasurf.com/kabalana-the-rock-surfcam"
+    },
+    "also": "Kabalana"
+  },
+  {
+    "id": "kabalana",
+    "name": "Kabalana Beach",
+    "lon": 80.35068,
+    "lat": 5.97644,
+    "bottom": "sand",
+    "side": "both",
+    "normal": 194,
+    "width": 350,
+    "exposure": 0.64,
+    "priority": 9,
+    "reference": "osm",
+    "note": "Песчаный участок между рифами. Внешний риф гасит часть свелла, поэтому ближе к пляжу волны мягче.",
+    "links": {
+      "lankaGuide": "https://lankasurf.com/ahangama#surfmap:~:text=Kabalana%20Beach",
+      "surfAtlas": "https://thesurfatlas.com/sri-lanka-surf/ahangama-surf/#kabalana"
+    }
+  },
+  {
+    "id": "sticks",
+    "name": "Sticks",
+    "lon": 80.3546,
+    "lat": 5.97431,
+    "bottom": "reef",
+    "side": "both",
+    "normal": 205,
+    "width": 142,
+    "exposure": 1.01,
+    "priority": 8,
+    "reference": "osm",
+    "note": "Несколько пиков на рифовой полке. При северо-восточном ветре стенка обычно чище.",
+    "links": {
+      "lankaGuide": "https://lankasurf.com/ahangama#surfmap:~:text=Sticks",
+      "surfAtlas": "https://thesurfatlas.com/sri-lanka-surf/ahangama-surf/#sticks-break"
+    }
+  },
+  {
+    "id": "rajith",
+    "name": "Rajith’s",
+    "lon": 80.35607,
+    "lat": 5.97386,
+    "bottom": "shallow",
+    "side": "both",
+    "normal": 201,
+    "width": 94,
+    "exposure": 1.08,
+    "priority": 2,
+    "reference": "guide",
+    "note": "Восточная часть рифа Sticks. Короткий крутой старт и быстрое раскрытие в обе стороны.",
+    "links": {
+      "surfAtlas": "https://thesurfatlas.com/sri-lanka-surf/ahangama-surf/#rajith"
+    }
+  },
+  {
+    "id": "marshmallow",
+    "name": "Marshmallow",
+    "lon": 80.35814,
+    "lat": 5.97256,
+    "bottom": "deep",
+    "side": "both",
+    "normal": 203,
+    "width": 225,
+    "exposure": 0.91,
+    "priority": 10,
+    "reference": "osm",
+    "note": "Более глубокий риф с мягким стартом. При крупном свелле левая стенка становится круче.",
+    "links": {
+      "lankaSurf": "https://lankasurf.com/ahangama-marshmellow-surfcam",
+      "surfAtlas": "https://thesurfatlas.com/sri-lanka-surf/ahangama-surf/#:~:text=Marshmellow"
+    },
+    "also": "Marshmellow"
+  },
+  {
+    "id": "insight",
+    "name": "Insight",
+    "lon": 80.35994,
+    "lat": 5.97165,
+    "bottom": "shallow",
+    "side": "left",
+    "normal": 207,
+    "width": 122,
+    "exposure": 1.04,
+    "priority": 5,
+    "reference": "guide",
+    "note": "Быстрая левая напротив отеля Insight. Вблизи канала теряет высоту, ближе к берегу мелкий риф.",
+    "links": {
+      "lankaGuide": "https://lankasurf.com/ahangama#surfmap:~:text=Insight",
+      "surfAtlas": "https://thesurfatlas.com/sri-lanka-surf/ahangama-surf/#:~:text=Insights"
+    }
+  },
+  {
+    "id": "animals",
+    "name": "Animals",
+    "lon": 80.36158,
+    "lat": 5.97084,
+    "bottom": "reef",
+    "side": "both",
+    "normal": 198,
+    "width": 140,
+    "exposure": 1.01,
+    "priority": 5,
+    "reference": "guide",
+    "note": "Внешний риф у центра Ахангамы. При смене направления свелла пик смещается вдоль рифа.",
+    "links": {
+      "lankaSurf": "https://lankasurf.com/animals-ahangama-surfcam"
+    }
+  },
+  {
+    "id": "ahangama",
+    "name": "Ahangama Beach",
+    "lon": 80.3634,
+    "lat": 5.97122,
+    "bottom": "sand",
+    "side": "both",
+    "normal": 203,
+    "width": 110,
+    "exposure": 0.53,
+    "priority": 7,
+    "reference": "guide",
+    "note": "Укрытый песчаный карман за линией рифов. До берега доходит ослабленная волна.",
+    "links": {
+      "surfAtlas": "https://thesurfatlas.com/sri-lanka-surf/ahangama-surf/#:~:text=Ahangama%20Beach%20Break"
+    }
+  },
+  {
+    "id": "dreamsea",
+    "name": "Dreamsea Left",
+    "lon": 80.36471,
+    "lat": 5.97045,
+    "bottom": "shallow",
+    "side": "left",
+    "normal": 198,
+    "width": 151,
+    "exposure": 0.97,
+    "priority": 6,
+    "reference": "guide",
+    "note": "Левая вдоль края рифа. Юго-восточный свелл смещает пик к середине бухты.",
+    "links": {
+      "lankaGuide": "https://lankasurf.com/ahangama#surfmap:~:text=Dreamsea",
+      "surfAtlas": "https://thesurfatlas.com/sri-lanka-surf/ahangama-surf/#:~:text=Dreamsea%20Left"
+    }
+  },
+  {
+    "id": "sunil",
+    "name": "Sunil’s Left",
+    "lon": 80.36585,
+    "lat": 5.97005,
+    "bottom": "reef",
+    "side": "left",
+    "normal": 211,
+    "width": 98,
+    "exposure": 1.01,
+    "priority": 2,
+    "reference": "guide",
+    "note": "Левая вдоль рифа между Dreamsea и Gas Station. Положение пика оценочное.",
+    "links": {
+      "lankaGuide": "https://lankasurf.com/ahangama#surfmap:~:text=Sunils%20left"
+    }
+  },
+  {
+    "id": "gas",
+    "name": "Gas Station",
+    "lon": 80.36813,
+    "lat": 5.96865,
+    "bottom": "shallow",
+    "side": "left",
+    "normal": 211,
+    "width": 147,
+    "exposure": 1.03,
+    "priority": 9,
+    "reference": "guide",
+    "note": "Серия пиков напротив заправки. На малой воде и крупном свелле стенка резко встаёт над рифом.",
+    "links": {
+      "lankaGuide": "https://lankasurf.com/ahangama#surfmap:~:text=Gas%20stations",
+      "surfAtlas": "https://thesurfatlas.com/sri-lanka-surf/ahangama-surf/#:~:text=Gas%20Station"
+    }
+  },
+  {
+    "id": "cove",
+    "name": "The Cove",
+    "lon": 80.3695,
+    "lat": 5.9678,
+    "bottom": "reef",
+    "side": "left",
+    "normal": 209,
+    "width": 113,
+    "exposure": 0.94,
+    "priority": 5,
+    "reference": "osm",
+    "note": "Небольшой риф у входа в бухту. Короткая левая, скалистый край и узкая зона старта.",
+    "links": {
+      "lankaSurf": "https://lankasurf.com/ahangama-gas-station-surfcam"
+    }
+  },
+  {
+    "id": "chickens",
+    "name": "Chickens",
+    "lon": 80.37184,
+    "lat": 5.9664,
+    "bottom": "shallow",
+    "side": "right",
+    "normal": 188,
+    "width": 94,
+    "exposure": 1.04,
+    "priority": 3,
+    "reference": "guide",
+    "note": "Правая над очень мелким рифом у скалистого мыса. На отливе возможны выходы камней.",
+    "links": {
+      "lankaGuide": "https://lankasurf.com/ahangama#surfmap:~:text=Chickens"
+    }
+  },
+  {
+    "id": "lobster",
+    "name": "Lobster’s Left",
+    "lon": 80.37636,
+    "lat": 5.964615,
+    "bottom": "shallow",
+    "side": "left",
+    "normal": 204,
+    "width": 154,
+    "exposure": 1.09,
+    "priority": 8,
+    "reference": "surfline",
+    "note": "Быстрая левая над рифом у Говияпаны. Глубина у гребня сильно зависит от уровня моря.",
+    "links": {
+      "surfline": "https://www.surfline.com/surf-report/lobster-s-left/640a5e64e92030781fa554d1"
+    }
+  },
+  {
+    "id": "devil",
+    "name": "Devil’s Island",
+    "lon": 80.37868,
+    "lat": 5.96413,
+    "bottom": "reef",
+    "side": "both",
+    "normal": 196,
+    "width": 138,
+    "exposure": 0.98,
+    "priority": 5,
+    "reference": "surfline",
+    "note": "Риф у скалистого островка. Волна огибает край отмели, образуя два плеча.",
+    "links": {
+      "surfline": "https://www.surfline.com/surf-report/devil-s-island/640a5e5f4eb3751e1e9bd379"
+    }
+  },
+  {
+    "id": "lazy-right",
+    "name": "Lazy Right",
+    "lon": 80.3881,
+    "lat": 5.9637,
+    "bottom": "deep",
+    "side": "right",
+    "normal": 182,
+    "width": 174,
+    "exposure": 0.87,
+    "priority": 6,
+    "reference": "osm",
+    "note": "Правая на глубоком рифе западнее пляжа Мидигамы. Обычно пологий старт и длинное плечо.",
+    "links": {
+      "surfForecast": "https://www.surf-forecast.com/breaks/Midigama-Right/forecasts/latest/six_day"
+    }
+  },
+  {
+    "id": "lazy-left",
+    "name": "Lazy Left",
+    "lon": 80.3909,
+    "lat": 5.9628,
+    "bottom": "deep",
+    "side": "left",
+    "normal": 206,
+    "width": 188,
+    "exposure": 0.95,
+    "priority": 9,
+    "reference": "surfline",
+    "note": "Длинная левая в Мидигаме. После более крутого старта волна постепенно теряет высоту.",
+    "links": {
+      "surfForecast": "https://www.surf-forecast.com/breaks/Lazy-Left/forecasts/latest/six_day",
+      "surfline": "https://www.surfline.com/surf-report/lazy-left-midigama/640a5e4799dd447f6b0aa5b2"
+    }
+  },
+  {
+    "id": "rams",
+    "name": "Ram’s Right",
+    "lon": 80.3936,
+    "lat": 5.962,
+    "bottom": "shallow",
+    "side": "right",
+    "normal": 205,
+    "width": 97,
+    "exposure": 1.13,
+    "priority": 7,
+    "reference": "surfline",
+    "note": "Быстрая правая с крутой полой секцией. Под гребнем мелкий риф, особенно на отливе.",
+    "links": {
+      "surfForecast": "https://www.surf-forecast.com/breaks/Rams-Right/forecasts/latest/six_day",
+      "surfline": "https://www.surfline.com/surf-report/rams-midigama/640a5e43e92030917da54d08",
+      "lankaSurf": "https://lankasurf.com/midigama-rams-surfcam"
+    }
+  },
+  {
+    "id": "plantations",
+    "name": "Plantations",
+    "lon": 80.39946,
+    "lat": 5.95969,
+    "bottom": "deep",
+    "side": "right",
+    "normal": 193,
+    "width": 140,
+    "exposure": 0.9,
+    "priority": 4,
+    "reference": "osm",
+    "note": "Глубокая полка у скал. Чаще открывается вправо, на небольшом свелле стенка пологая.",
+    "links": {
+      "surfForecast": "https://www.surf-forecast.com/breaks/Plantations/forecasts/latest/six_day"
+    }
+  },
+  {
+    "id": "coconuts",
+    "name": "Coconuts",
+    "lon": 80.4022,
+    "lat": 5.95932,
+    "bottom": "deep",
+    "side": "both",
+    "normal": 195,
+    "width": 174,
+    "exposure": 1.02,
+    "priority": 6,
+    "reference": "osm",
+    "note": "Два плеча у каменистого выступа. На одной стороне длинная правая, на другой более резкая левая.",
+    "links": {
+      "surfForecast": "https://www.surf-forecast.com/breaks/Coconuts-Sri-Lanka/forecasts/latest/six_day"
+    }
+  }
+]

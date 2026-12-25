@@ -1,0 +1,299 @@
+{
+  "checkedAt": "2026-12-25T10:12:51.569546+00:00",
+  "results": [
+    {
+      "url": "https://open-meteo.com/en/docs/marine-weather-api",
+      "status": 200
+    },
+    {
+      "url": "https://open-meteo.com/en/docs",
+      "status": 200
+    },
+    {
+      "url": "https://api.met.no/weatherapi/locationforecast/2.0/documentation",
+      "status": 200
+    },
+    {
+      "url": "https://www.gdacs.org/",
+      "status": 200
+    },
+    {
+      "url": "https://meteo.gov.lk/",
+      "status": 200
+    },
+    {
+      "url": "https://www.dmc.gov.lk/index.php?lang=en",
+      "status": 200
+    },
+    {
+      "url": "https://rsmcnewdelhi.imd.gov.in/",
+      "status": 200
+    },
+    {
+      "url": "https://lankasurf.com/ahangama-forecast",
+      "status": 200
+    },
+    {
+      "url": "https://lankasurf.com/kabalana-the-rock-surfcam",
+      "status": 200
+    },
+    {
+      "url": "https://lankasurf.com/ahangama-marshmellow-surfcam",
+      "status": 200
+    },
+    {
+      "url": "https://lankasurf.com/animals-ahangama-surfcam",
+      "status": 200
+    },
+    {
+      "url": "https://lankasurf.com/ahangama-gas-station-surfcam",
+      "status": 200
+    },
+    {
+      "url": "https://lankasurf.com/midigama-rams-surfcam",
+      "status": 200
+    },
+    {
+      "url": "https://www.surfline.com/surf-reports-forecasts-cams/sri-lanka/1227603",
+      "status": 200
+    },
+    {
+      "url": "https://www.surfline.com/surf-report/the-rock/60428abd890fe2578439c1dd",
+      "status": 200
+    },
+    {
+      "url": "https://www.surfline.com/surf-report/lobster-s-left/640a5e64e92030781fa554d1",
+      "status": 200
+    },
+    {
+      "url": "https://www.surfline.com/surf-report/devil-s-island/640a5e5f4eb3751e1e9bd379",
+      "status": 200
+    },
+    {
+      "url": "https://www.surfline.com/surf-report/lazy-left-midigama/640a5e4799dd447f6b0aa5b2",
+      "status": 200
+    },
+    {
+      "url": "https://www.surfline.com/surf-report/rams-midigama/640a5e43e92030917da54d08",
+      "status": 200
+    },
+    {
+      "url": "https://www.surf-forecast.com/countries/Sri-Lanka/breaks",
+      "status": 200
+    },
+    {
+      "url": "https://www.surf-forecast.com/breaks/The-Rock-Kabalana/forecasts/latest/six_day",
+      "status": 200
+    },
+    {
+      "url": "https://www.surf-forecast.com/breaks/Midigama-Right/forecasts/latest/six_day",
+      "status": 200
+    },
+    {
+      "url": "https://www.surf-forecast.com/breaks/Lazy-Left/forecasts/latest/six_day",
+      "status": 200
+    },
+    {
+      "url": "https://www.surf-forecast.com/breaks/Rams-Right/forecasts/latest/six_day",
+      "status": 200
+    },
+    {
+      "url": "https://www.surf-forecast.com/breaks/Plantations/forecasts/latest/six_day",
+      "status": 200
+    },
+    {
+      "url": "https://www.surf-forecast.com/breaks/Coconuts-Sri-Lanka/forecasts/latest/six_day",
+      "status": 200
+    },
+    {
+      "url": "https://thesurfatlas.com/sri-lanka-surf/ahangama-surf/",
+      "status": 200
+    },
+    {
+      "url": "https://surfing-waves.com/atlas/asia/sri_lanka.html",
+      "status": 200
+    },
+    {
+      "url": "https://www.swellnet.com/",
+      "status": 200
+    },
+    {
+      "url": "https://www.windfinder.com/forecast/ahangama",
+      "status": 200
+    },
+    {
+      "url": "https://www.windy.com/5.974/80.362?waves,5.974,80.362,14",
+      "status": 200
+    },
+    {
+      "url": "https://www.windguru.cz/",
+      "status": 200
+    },
+    {
+      "url": "https://windy.app/",
+      "status": 200
+    },
+    {
+      "url": "https://www.meteoblue.com/en/weather/week/5.974N80.362E",
+      "status": 200
+    },
+    {
+      "url": "https://earth.nullschool.net/",
+      "status": 200
+    },
+    {
+      "url": "https://www.tide-forecast.com/locations/Weligama/tides/latest",
+      "status": 200
+    },
+    {
+      "url": "https://marine.copernicus.eu/",
+      "status": 200
+    },
+    {
+      "url": "https://stormglass.io/",
+      "status": 200
+    },
+    {
+      "url": "https://surfsouthsrilanka.com/south-beach-surf-point/",
+      "status": 200
+    },
+    {
+      "url": "https://surfsouthsrilanka.com/south-west-surf-points/sticks-break-kathaluwa/",
+      "status": 200
+    },
+    {
+      "url": "https://www.wavesafari.com/south-beach-2/",
+      "status": 200
+    },
+    {
+      "url": "https://www.saltybed.com/spots/7M5j/south-beach/surf-guide",
+      "status": 200
+    },
+    {
+      "url": "https://charts.ecmwf.int/",
+      "status": 200
+    },
+    {
+      "url": "https://polar.ncep.noaa.gov/waves/index.php",
+      "status": 500
+    },
+    {
+      "url": "https://opendata.dwd.de/weather/maritime/wave_models/gwam/",
+      "status": 200
+    },
+    {
+      "url": "https://meteofrance.com/",
+      "status": 200
+    },
+    {
+      "url": "https://www.nco.ncep.noaa.gov/pmb/products/gfs/#GFSwave",
+      "status": 200,
+      "replacementFor": "https://polar.ncep.noaa.gov/waves/index.php",
+      "checkedAt": "2026-12-25T10:14:02.763824+00:00"
+    },
+    {
+      "url": "https://lankasurf.com/ahangama",
+      "checkedAt": "2026-12-25T10:29:15.236305+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://www.windy.com/5.98124/80.33686?waves,5.98124,80.33686,15",
+      "checkedAt": "2026-12-25T10:29:15.237521+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://www.google.com/maps/search/?api=1&query=5.98124,80.33686",
+      "checkedAt": "2026-12-25T10:29:15.238261+00:00",
+      "status": 429
+    },
+    {
+      "url": "https://www.gmrt.org/about/terms_of_use.php",
+      "checkedAt": "2026-12-25T10:29:15.238971+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://api.met.no/doc/License",
+      "checkedAt": "2026-12-25T10:29:15.541370+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://thesurfatlas.com/sri-lanka-surf/kabalana-beach/",
+      "checkedAt": "2026-12-25T10:29:15.674885+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://thesurfatlas.com/sri-lanka-surf/midigama-surf-spots/",
+      "checkedAt": "2026-12-25T10:29:15.758120+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://download.geofabrik.de/asia/sri-lanka.html",
+      "checkedAt": "2026-12-25T10:29:15.897463+00:00",
+      "status": 200,
+      "destination": "https://download.geofabrik.de/asia/sri-lanka/index.html"
+    },
+    {
+      "url": "https://open-meteo.com/en/licence",
+      "checkedAt": "2026-12-25T10:29:15.940743+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://www.openstreetmap.org/?mlat=5.98124&mlon=80.33686#map=17/5.98124/80.33686",
+      "checkedAt": "2026-12-25T10:30:27.403200+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://www.publications.usace.army.mil/USACE-Publications/Engineer-Manuals/",
+      "checkedAt": "2026-12-25T10:30:27.404775+00:00",
+      "status": 403
+    },
+    {
+      "url": "https://gml.noaa.gov/grad/solcalc/calcdetails.html",
+      "checkedAt": "2026-12-25T10:30:27.405641+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://www.gdacs.org/About/termofuse.aspx",
+      "checkedAt": "2026-12-25T10:30:27.406761+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://open-meteo.com/en/terms",
+      "checkedAt": "2026-12-25T10:30:27.796290+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://www.openstreetmap.org/copyright",
+      "checkedAt": "2026-12-25T10:30:27.994157+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://api.met.no/doc/TermsOfService",
+      "checkedAt": "2026-12-25T10:30:28.039513+00:00",
+      "status": 200
+    },
+    {
+      "url": "https://mapzen.com/blog/elevation/",
+      "checkedAt": "2026-12-25T10:30:28.798998+00:00",
+      "status": 200,
+      "destination": "https://www.mapzen.com/blog/elevation/"
+    },
+    {
+      "url": "https://www.coastalwiki.org/wiki/Shallow-water_wave_theory",
+      "status": 200,
+      "checkedAt": "2026-12-25T10:30:47.361960+00:00"
+    },
+    {
+      "url": "https://www.coastalwiki.org/wiki/Breaker_index",
+      "status": 200,
+      "checkedAt": "2026-12-25T10:30:47.606500+00:00"
+    },
+    {
+      "url": "https://www.coastalwiki.org/wiki/Wave_transformation",
+      "status": 200,
+      "checkedAt": "2026-12-25T10:30:46.635222+00:00"
+    }
+  ],
+  "method": "GET",
+  "scope": "Каталог, справочные материалы и постоянные ссылки спотов. Ссылки с текстовыми фрагментами проверены на уровне документа. Ссылки с координатами проверены на примере South Beach. Ошибки оставлены в журнале. Статус HTTP не подтверждает полноту прогноза, доступ к функциональности по подписке или право на выгрузку."
+}
