@@ -1,53 +1,53 @@
 {
   "version": 1,
-  "day": "2026-12-26",
-  "startedAt": "2026-12-26T00:32:35.626Z",
+  "day": "2026-12-27",
+  "startedAt": "2026-12-27T02:28:11.489Z",
   "sources": {
     "ecmwf-waves": {
-      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=5.92&longitude=80.36&models=ecmwf_wam&start_date=2026-12-20&end_date=2026-12-31&timezone=GMT&hourly=wave_height%2Cwave_period%2Cwave_direction%2Cwave_peak_period%2Cswell_wave_height%2Cswell_wave_period%2Cswell_wave_direction%2Cswell_wave_peak_period%2Cwind_wave_height%2Cwind_wave_period%2Cwind_wave_direction&cell_selection=sea",
-      "fetchedAt": "2026-12-26T00:33:01.940Z"
+      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=5.92&longitude=80.36&models=ecmwf_wam&start_date=2026-12-21&end_date=2027-01-01&timezone=GMT&hourly=wave_height%2Cwave_period%2Cwave_direction%2Cwave_peak_period%2Cswell_wave_height%2Cswell_wave_period%2Cswell_wave_direction%2Cswell_wave_peak_period%2Cwind_wave_height%2Cwind_wave_period%2Cwind_wave_direction&cell_selection=sea",
+      "fetchedAt": "2026-12-27T02:28:14.566Z"
     },
     "ecmwf-weather": {
-      "url": "https://api.open-meteo.com/v1/forecast?latitude=5.9735&longitude=80.3623&models=ecmwf_ifs025&start_date=2026-12-20&end_date=2026-12-31&timezone=GMT&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ctemperature_2m%2Ccloud_cover%2Cweather_code%2Cpressure_msl%2Cprecipitation&cell_selection=land&wind_speed_unit=ms",
-      "fetchedAt": "2026-12-26T00:33:05.763Z"
+      "url": "https://api.open-meteo.com/v1/forecast?latitude=5.9735&longitude=80.3623&models=ecmwf_ifs025&start_date=2026-12-21&end_date=2027-01-01&timezone=GMT&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ctemperature_2m%2Ccloud_cover%2Cweather_code%2Cpressure_msl%2Cprecipitation&cell_selection=land&wind_speed_unit=ms",
+      "fetchedAt": "2026-12-27T02:28:17.189Z"
     },
     "noaa-waves": {
-      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=5.92&longitude=80.36&models=ncep_gfswave016&start_date=2026-12-20&end_date=2026-12-31&timezone=GMT&hourly=wave_height%2Cwave_period%2Cwave_direction%2Cwave_peak_period%2Cswell_wave_height%2Cswell_wave_period%2Cswell_wave_direction%2Cswell_wave_peak_period%2Cwind_wave_height%2Cwind_wave_period%2Cwind_wave_direction&cell_selection=sea",
-      "fetchedAt": "2026-12-26T00:33:05.970Z"
+      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=5.92&longitude=80.36&models=ncep_gfswave016&start_date=2026-12-21&end_date=2027-01-01&timezone=GMT&hourly=wave_height%2Cwave_period%2Cwave_direction%2Cwave_peak_period%2Cswell_wave_height%2Cswell_wave_period%2Cswell_wave_direction%2Cswell_wave_peak_period%2Cwind_wave_height%2Cwind_wave_period%2Cwind_wave_direction&cell_selection=sea",
+      "fetchedAt": "2026-12-27T02:28:17.377Z"
     },
     "noaa-weather": {
-      "url": "https://api.open-meteo.com/v1/forecast?latitude=5.9735&longitude=80.3623&models=ncep_gfs_global&start_date=2026-12-20&end_date=2026-12-31&timezone=GMT&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ctemperature_2m%2Ccloud_cover%2Cweather_code%2Cpressure_msl%2Cprecipitation&cell_selection=land&wind_speed_unit=ms",
-      "fetchedAt": "2026-12-26T00:33:06.372Z"
+      "url": "https://api.open-meteo.com/v1/forecast?latitude=5.9735&longitude=80.3623&models=ncep_gfs_global&start_date=2026-12-21&end_date=2027-01-01&timezone=GMT&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ctemperature_2m%2Ccloud_cover%2Cweather_code%2Cpressure_msl%2Cprecipitation&cell_selection=land&wind_speed_unit=ms",
+      "fetchedAt": "2026-12-27T02:28:17.745Z"
     },
     "dwd-waves": {
-      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=5.92&longitude=80.36&models=dwd_gwam&start_date=2026-12-20&end_date=2026-12-31&timezone=GMT&hourly=wave_height%2Cwave_period%2Cwave_direction%2Cwave_peak_period%2Cswell_wave_height%2Cswell_wave_period%2Cswell_wave_direction%2Cswell_wave_peak_period%2Cwind_wave_height%2Cwind_wave_period%2Cwind_wave_direction&cell_selection=sea",
-      "fetchedAt": "2026-12-26T00:33:06.563Z"
+      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=5.92&longitude=80.36&models=dwd_gwam&start_date=2026-12-21&end_date=2027-01-01&timezone=GMT&hourly=wave_height%2Cwave_period%2Cwave_direction%2Cwave_peak_period%2Cswell_wave_height%2Cswell_wave_period%2Cswell_wave_direction%2Cswell_wave_peak_period%2Cwind_wave_height%2Cwind_wave_period%2Cwind_wave_direction&cell_selection=sea",
+      "fetchedAt": "2026-12-27T02:28:17.929Z"
     },
     "dwd-weather": {
-      "url": "https://api.open-meteo.com/v1/forecast?latitude=5.9735&longitude=80.3623&models=icon_global&start_date=2026-12-20&end_date=2026-12-31&timezone=GMT&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ctemperature_2m%2Ccloud_cover%2Cweather_code%2Cpressure_msl%2Cprecipitation&cell_selection=land&wind_speed_unit=ms",
-      "fetchedAt": "2026-12-26T00:33:06.958Z"
+      "url": "https://api.open-meteo.com/v1/forecast?latitude=5.9735&longitude=80.3623&models=icon_global&start_date=2026-12-21&end_date=2027-01-01&timezone=GMT&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ctemperature_2m%2Ccloud_cover%2Cweather_code%2Cpressure_msl%2Cprecipitation&cell_selection=land&wind_speed_unit=ms",
+      "fetchedAt": "2026-12-27T02:28:18.299Z"
     },
     "mf-waves": {
-      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=5.92&longitude=80.36&models=meteofrance_wave&start_date=2026-12-20&end_date=2026-12-31&timezone=GMT&hourly=wave_height%2Cwave_period%2Cwave_direction%2Cwave_peak_period%2Cswell_wave_height%2Cswell_wave_period%2Cswell_wave_direction%2Cswell_wave_peak_period%2Cwind_wave_height%2Cwind_wave_period%2Cwind_wave_direction&cell_selection=sea",
-      "fetchedAt": "2026-12-26T00:33:07.142Z"
+      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=5.92&longitude=80.36&models=meteofrance_wave&start_date=2026-12-21&end_date=2027-01-01&timezone=GMT&hourly=wave_height%2Cwave_period%2Cwave_direction%2Cwave_peak_period%2Cswell_wave_height%2Cswell_wave_period%2Cswell_wave_direction%2Cswell_wave_peak_period%2Cwind_wave_height%2Cwind_wave_period%2Cwind_wave_direction&cell_selection=sea",
+      "fetchedAt": "2026-12-27T02:28:18.482Z"
     },
     "mf-weather": {
-      "url": "https://api.open-meteo.com/v1/forecast?latitude=5.9735&longitude=80.3623&models=meteofrance_arpege_world&start_date=2026-12-20&end_date=2026-12-31&timezone=GMT&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ctemperature_2m%2Ccloud_cover%2Cweather_code%2Cpressure_msl%2Cprecipitation&cell_selection=land&wind_speed_unit=ms",
-      "fetchedAt": "2026-12-26T00:33:07.600Z"
+      "url": "https://api.open-meteo.com/v1/forecast?latitude=5.9735&longitude=80.3623&models=meteofrance_arpege_world&start_date=2026-12-21&end_date=2027-01-01&timezone=GMT&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ctemperature_2m%2Ccloud_cover%2Cweather_code%2Cpressure_msl%2Cprecipitation&cell_selection=land&wind_speed_unit=ms",
+      "fetchedAt": "2026-12-27T02:28:18.849Z"
     },
     "ocean": {
-      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=5.92&longitude=80.36&models=meteofrance_currents&start_date=2026-12-20&end_date=2026-12-31&timezone=GMT&hourly=sea_level_height_msl%2Csea_surface_temperature%2Cocean_current_velocity%2Cocean_current_direction&cell_selection=sea",
-      "fetchedAt": "2026-12-26T00:33:07.779Z"
+      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=5.92&longitude=80.36&models=meteofrance_currents&start_date=2026-12-21&end_date=2027-01-01&timezone=GMT&hourly=sea_level_height_msl%2Csea_surface_temperature%2Cocean_current_velocity%2Cocean_current_direction&cell_selection=sea",
+      "fetchedAt": "2026-12-27T02:28:19.036Z"
     },
     "metno": {
       "url": "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=5.9735&lon=80.3623&altitude=5",
-      "fetchedAt": "2026-12-26T00:33:12.628Z"
+      "fetchedAt": "2026-12-27T02:28:22.362Z"
     },
     "gdacs": {
-      "url": "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=TC&alertlevel=Green%3BOrange%3BRed&fromdate=2026-12-20&todate=2026-12-26",
-      "fetchedAt": "2026-12-26T00:33:18.063Z"
+      "url": "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=TC&alertlevel=Green%3BOrange%3BRed&fromdate=2026-12-21&todate=2026-12-27",
+      "fetchedAt": "2026-12-27T02:28:26.211Z"
     }
   },
   "unavailable": [],
-  "fetchedAt": "2026-12-26T00:33:18.064Z"
+  "fetchedAt": "2026-12-27T02:28:26.212Z"
 }
