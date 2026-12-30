@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#103844" />
     <meta
       name="description"
-      content="Трёхмерная карта сёрф-спотов Ахангамы на южном побережье Шри-Ланки. Волны, ветер, период свелла и свет по местному времени."
+      content="Карта сёрф-спотов Ахангамы на юге Шри-Ланки. Прибой, энергия, направление и пересечение свеллов, ветер и уровень моря по дням и часам."
     />
     <title>Ahangama — Волны Шри-Ланки</title>
     <link rel="icon" href="./assets/sun.svg" type="image/svg+xml" />
@@ -24,29 +24,42 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="./style.css?v=20261225e" />
+    <link rel="stylesheet" href="./style.css?v=20261230" />
     <link rel="stylesheet" href="./imagery.css?v=20261225" />
+    <link rel="stylesheet" href="./forecast.css?v=20261230" />
     <!-- Keep the renderer and its data format together across Pages cache updates. -->
     <script type="importmap">
       {
         "imports": {
           "./src/scene/buildings.js": "./src/scene/buildings.js?v=20261225c",
-          "./src/scene/camera.js": "./src/scene/camera.js?v=20261225e",
+          "./src/scene/camera.js": "./src/scene/camera.js?v=20261230",
           "./src/scene/common.js": "./src/scene/common.js?v=20261225c",
           "./src/scene/ground.js": "./src/scene/ground.js?v=20261225e",
           "./src/scene/landscape.js": "./src/scene/landscape.js?v=20261225e",
           "./src/scene/light.js": "./src/scene/light.js?v=20261225c",
-          "./src/scene/ocean.js": "./src/scene/ocean.js?v=20261225e",
+          "./src/scene/ocean.js": "./src/scene/ocean.js?v=20261230",
           "./src/scene/plan.js": "./src/scene/plan.js?v=20261225c",
           "./src/scene/prefabs.js": "./src/scene/prefabs.js?v=20261225e",
           "./src/scene/surfers.js": "./src/scene/surfers.js?v=20261225e",
           "./src/scene/transport.js": "./src/scene/transport.js?v=20261225c",
           "./src/scene/world.js": "./src/scene/world.js?v=20261225e",
-          "./src/ui/guide.js": "./src/ui/guide.js?v=20261225e"
+          "./src/validate.js": "./src/validate.js?v=20261230",
+          "./src/waves.js": "./src/waves.js?v=20261230",
+          "./src/levels.js": "./src/levels.js?v=20261230",
+          "./src/forecast.js": "./src/forecast.js?v=20261230",
+          "./src/break.js": "./src/break.js?v=20261230",
+          "./src/ui/format.js": "./src/ui/format.js?v=20261230",
+          "./src/ui/guide.js": "./src/ui/guide.js?v=20261230",
+          "./src/ui/locations.js": "./src/ui/locations.js?v=20261230",
+          "./src/ui/timeline.js": "./src/ui/timeline.js?v=20261230",
+          "./src/ui/wind.js": "./src/ui/wind.js?v=20261230",
+          "./src/ui/comparison.js": "./src/ui/comparison.js?v=20261230",
+          "./src/ui/conditions.js": "./src/ui/conditions.js?v=20261230",
+          "./src/ui/panel.js": "./src/ui/panel.js?v=20261230"
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=20261225e"></script>
+    <script type="module" src="./src/main.js?v=20261230"></script>
   </head>
   <body>
     <main>
@@ -108,6 +121,21 @@
 
         <section id="timeline" class="glass" aria-label="День и время в Шри-Ланке">
           <div id="dates">
+            <div class="forecast-key">
+              <button id="forecast-toggle" aria-expanded="true" aria-controls="day-track">
+                <span>Прогноз<i data-icon="chevron-up"></i></span>
+                <small id="forecast-spot"></small>
+              </button>
+              <div class="day-values" aria-hidden="true">
+                <span>Прибой, м</span>
+                <span>Период, с</span>
+                <span class="energy" title="Оценка на одну длину волны и метр фронта у спота. Полоса показывает долю от максимума за 11 дней.">Энергия, кДж/м</span>
+                <span title="Градусы показывают, откуда идёт основная волна. Стрелка показывает, куда она движется.">Волны от</span>
+                <span title="Угол между двумя основными системами волн в море. Прочерк означает, что второй заметной системы нет или данные неполные.">Пересечение</span>
+                <span title="Стрелка показывает, куда дует ветер. Бирюзовая — от берега, голубая — вдоль, оранжевая — к берегу.">Ветер, м/с</span>
+                <span class="level" title="Высота воды относительно среднего уровня моря (MSL). Стрелка показывает изменение за час.">Уровень, м</span>
+              </div>
+            </div>
             <button
               type="button"
               class="arrow"
@@ -262,6 +290,11 @@
           </div>
           <div id="pin-subtitle"></div>
           <div id="summary"></div>
+          <div id="panel-nav" role="group" aria-label="Разделы прогноза">
+            <button data-section="conditions" aria-pressed="true" aria-controls="panel-body">Условия</button>
+            <button data-section="hours" aria-pressed="false" aria-controls="panel-body">По часам</button>
+            <button data-section="sources" aria-pressed="false" aria-controls="panel-body">Источники</button>
+          </div>
           <div id="panel-body"></div>
         </aside>
 

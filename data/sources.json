@@ -65,7 +65,13 @@
       "swell_wave_peak_period",
       "wind_wave_height",
       "wind_wave_period",
-      "wind_wave_direction"
+      "wind_wave_direction",
+      "secondary_swell_wave_height",
+      "secondary_swell_wave_period",
+      "secondary_swell_wave_direction",
+      "tertiary_swell_wave_height",
+      "tertiary_swell_wave_period",
+      "tertiary_swell_wave_direction"
     ],
     "weather": [
       "wind_speed_10m",
@@ -181,8 +187,8 @@
     {
       "name": "Swellnet",
       "type": "surf",
-      "url": "https://www.swellnet.com/",
-      "use": "Региональные карты свелла и обзоры. Проверить наличие юга Шри-Ланки."
+      "url": "https://www.swellnet.com/forecasts/sri-lanka/galle",
+      "use": "Региональный прогноз для Галле, графики высоты, периода и энергии, отдельные свеллы."
     },
     {
       "name": "Windfinder",

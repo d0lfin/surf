@@ -82,6 +82,29 @@ export class Viewport {
         home.x = spot.x;
         home.z = terrain.coast(spot.x) + 105;
       }
+      // Pan the default view, not the marker. Manual exploration is untouched.
+      const top = this.events?.topEdge?.();
+      if (top && spot) {
+        const { width, height } = this;
+        const row = width <= 800 && height <= 705 && (width < 540 || height > 620);
+        const y = Math.min(height * 0.63, top + (row ? 76 : 30));
+        const fraction = (y / height - 0.5) * 0.788; // 2 tan(43° / 2)
+        const cos = Math.cos(home.yaw),
+          sin = Math.sin(home.yaw);
+        const dx = spot.x - home.x,
+          dz = spot.z - home.z;
+        const across = dx * cos + dz * sin;
+        const along = dz * cos - dx * sin;
+        // Keep the pin below the rail in both perspective and plan views.
+        const depth = Math.sin(home.pitch) + fraction * Math.cos(home.pitch);
+        const limit = home.range * Math.max(fraction, fraction / depth);
+        const move = Math.min(0, along - limit);
+        const near = home.range - Math.max(0, along - move) * Math.cos(home.pitch);
+        const side = (Math.max(0, width / 2 - 68) * 0.788 * near) / height;
+        const adjust = across - clamp(across, -side, side);
+        home.x += adjust * cos - move * sin;
+        home.z += adjust * sin + move * cos;
+      }
       return home;
     }
     if (mode === 'island') return this.island();

@@ -1,4 +1,5 @@
 import { DEG, ROT, clamp, wrap } from '../geo.js';
+import { CALM_WIND } from '../forecast.js';
 import { $, bearing, units } from './format.js';
 
 // Only one regional wind vector is available. The trails show where air
@@ -16,7 +17,8 @@ export function windLayer(world) {
   let prev = '';
   function draw(weather, t) {
     const { view, width, height } = world.controls;
-    const show = $('show-wind').checked && !world.uniforms.island.value && view.range > 120 && view.pitch > 0.3;
+    const show =
+      $('show-wind').checked && !world.uniforms.island.value && view.range > 120 && view.pitch > 0.3;
     if (!show) {
       if (!canvas.hidden) {
         canvas.hidden = label.hidden = true;
@@ -28,7 +30,7 @@ export function windLayer(world) {
       from = weather.windFrom;
     const desc = !Number.isFinite(speed)
       ? 'Нет данных ветра'
-      : speed < 0.25
+      : speed < CALM_WIND
         ? 'Штиль'
         : !Number.isFinite(from)
           ? 'Ветер · нет направления'
@@ -45,7 +47,7 @@ export function windLayer(world) {
     }
     ctx.setTransform(pixel, 0, 0, pixel, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    if (!Number.isFinite(from) || speed < 0.25) return;
+    if (!Number.isFinite(from) || speed < CALM_WIND) return;
     const a = from * DEG - ROT - view.yaw;
     const dx = -Math.sin(a),
       dy = Math.cos(a) * Math.sin(view.pitch);

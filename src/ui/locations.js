@@ -78,7 +78,7 @@ export function spotSelector(spots, select) {
   };
   function update(s) {
     rows.forEach((b, i) => {
-      b.lastElementChild.textContent = units(s.waves[i].height, 'м');
+      b.lastElementChild.textContent = s.waves[i].hasHeight ? units(s.waves[i].height, 'м') : '—';
       b.setAttribute('aria-current', String(i === s.id));
     });
   }
@@ -110,7 +110,7 @@ export function markers(world, spots, select, home) {
       .map((spot, i) => ({ i, score: spot.priority + (i === s.id ? 99 : 0) }))
       .sort((a, b) => b.score - a.score);
     pins.forEach((el, i) => {
-      const v = units(s.waves[i].height, 'м');
+      const v = s.waves[i].hasHeight ? units(s.waves[i].height, 'м') : '—';
       el.lastElementChild.textContent = v;
       el.setAttribute('aria-label', spots[i].name + ', прибой ' + v);
       el.classList.toggle('is-active', i === current);
@@ -139,6 +139,7 @@ export function markers(world, spots, select, home) {
         'timeline',
         'tools',
         'map-tools',
+        'surfer-scenes',
         'satellite',
         'spot-panel',
         'presets',
@@ -150,7 +151,7 @@ export function markers(world, spots, select, home) {
         'wind-key',
       ]) {
         const el = $(id);
-        if (el.hidden) continue;
+        if (el.hidden || getComputedStyle(el).visibility === 'hidden') continue;
         const r = el.getBoundingClientRect();
         if (r.width) obstacles.push([r.left - 7, r.top - 4, r.right + 7, r.bottom + 5]);
       }

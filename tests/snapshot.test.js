@@ -70,6 +70,20 @@ test('each half-hour across 11 local days supports all stations, including zero 
         assert.ok(Number.isFinite(w[field]), spot.id + '/' + field);
       }
       assert.ok(w.height >= 0 && w.chop <= 1);
+      if (w.hasHeight) {
+        assert.ok(Number.isFinite(w.energy) && w.energy >= 0, spot.id + '/energy');
+        assert.ok(Number.isFinite(w.power) && w.power >= 0, spot.id + '/power');
+      }
+      if (w.crossing) {
+        const { angle, nearAngle, share } = w.crossing;
+        assert.ok(
+          angle >= 0 && angle <= 180 && Number.isFinite(nearAngle) && nearAngle >= 0 && nearAngle <= 180
+        );
+        assert.ok(share >= 0.01 && share <= 0.5);
+        assert.equal(w.arrivalFrom, w.systems[0].from);
+        assert.ok(Math.abs(w.systems.reduce((sum, s) => sum + s.share, 0) - 1) < 1e-8);
+        assert.ok(Math.abs(Math.hypot(...w.systems.map(s => s.nearHeight ?? 0)) - w.height) < 1e-8);
+      }
       assert.ok(terrain.distance(w.x, w.z) > 0, 'breaker on land at ' + spot.id);
       if (w.surfers) {
         assert.ok(w.height >= 0.37 && w.height <= 3.8);

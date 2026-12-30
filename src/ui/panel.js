@@ -1,8 +1,10 @@
 import { comparison, bindComparison } from './comparison.js';
+import { hourly, levelsChart, row as text, systems, windAndSea } from './conditions.js';
 import { BOTTOMS, SIDES } from '../break.js';
+import { highWind } from '../forecast.js';
 import { compass } from '../geo.js';
 import { localTime, shortDate } from '../dates.js';
-import { $, icon, num, units, link, html, bearing, directionIcon } from './format.js';
+import { $, icon, num, units, link, html, bearing, directionIcon, travelArrow } from './format.js';
 
 const names = {
   lankaGuide: 'LankaSurf · карта',
@@ -14,7 +16,6 @@ const names = {
   surfline: 'Surfline',
   lankaSurf: 'LankaSurf',
 };
-const text = (name, value) => '<div class="row"><span>' + name + '</span><span>' + value + '</span></div>';
 const info = (name, caption, value, unit) =>
   '<div class="stat"><span class="field">' +
   icon(name) +
@@ -123,107 +124,230 @@ function dataFiles(raw, index) {
   );
 }
 
-export function panel(index, onSources, forecast, setTime) {
+function modelDetails({ weather: w, wave: b }) {
+  return (
+    '<details><summary>Параметры модели</summary>' +
+    text('Высота в море, Hs', units(w.height, 'м', 2)) +
+    text('Пиковый период', units(w.peakPeriod, 'с')) +
+    text('Среднее направление от', bearing(w.waveFrom)) +
+    text('Первый свелл по моделям', units(w.swellHeight, 'м', 2) + ' · ' + units(w.swellPeriod, 'с')) +
+    text('Свелл приходит с', bearing(w.swellFrom)) +
+    text('Энергия в море', units(w.energy, 'кДж/м', 0)) +
+    text('Поток в море', units(w.power, 'кВт/м', 2)) +
+    text('Поток к споту', units(b.power, 'кВт/м', 2)) +
+    text('Частота волн', units(b.frequency || null, 'Гц', 3)) +
+    text('Длина у пика', units(b.length || null, 'м')) +
+    text('Скорость волны', units(b.speed || null, 'м/с')) +
+    text('Глубина у пика', units(b.depth || null, 'м')) +
+    text('Давление', units(w.pressure, 'гПа', 0)) +
+    text('Разброс моделей Hs', units(w.spread, 'м', 2)) +
+    '<p>Высота прибоя рассчитана от подошвы до гребня. Рост выпрямившегося сёрфера — 1,75 м. Число людей в сцене условное.</p></details>'
+  );
+}
+
+function warnings({ weather: w, wave: b, light }, index, section) {
+  const alerts = [];
+  if (w.stormModels) alerts.push('Прогноз грозы · ' + w.stormModels + ' из ' + w.codeCount + ' моделей.');
+  if (index.unavailable.length)
+    alerts.push('Нет данных от части источников. ' + index.unavailable.map(html).join(', ') + '.');
+  if (w.storms.length) alerts.push('GDACS сообщает о циклоне в регионе. Проверьте местные предупреждения.');
+  if (highWind(w)) alerts.push('Сильный ветер или порывы.');
+  if (w.storms.length || w.stormModels || highWind(w))
+    alerts.push(link('https://meteo.gov.lk/', 'Предупреждения метеослужбы'));
+  if (!b.hasHeight) alerts.push('Недостаточно данных для оценки прибоя.');
+  else if (b.windOnly) alerts.push('Морские данные недоступны. Показана лишь оценка ветрового волнения.');
+  // Keep the selected hour in view at night. Scene visibility belongs to
+  // the spot description, while weather and data alerts apply to every tab.
+  if (section === 'conditions') {
+    if (!light.visible) alerts.push('Солнце за горизонтом. Сёрферы скрыты.');
+    else if (!b.surfers) alerts.push('При этих условиях модель не показывает сёрферов.');
+  }
+  return alerts.length ? '<p class="alert">' + alerts.join(' ') + '</p>' : '';
+}
+
+function conditions(s, forecast, near) {
+  const { wave, spot, weather } = s;
+  return (
+    systems(s, near) +
+    text('Поток к споту', units(wave.power, 'кВт/м', 2)) +
+    text('Волна у пика идёт на', wave.height > 0 ? directionIcon(wave.toward) + bearing(wave.toward) : '—') +
+    text('В море, Hs / период', units(weather.height, 'м', 2) + ' / ' + units(weather.period, 'с')) +
+    windAndSea(s) +
+    levelsChart(s, forecast) +
+    comparison(s.days, s.time) +
+    '<h3>О споте</h3><p class="note">' +
+    html(spot.note) +
+    '</p>' +
+    spotLinks(spot) +
+    modelDetails(s) +
+    '<button class="text-link" id="model-guide">Как рассчитан прогноз</button>' +
+    '<p class="meta">Оценка модели. Проверяйте условия на месте.</p>'
+  );
+}
+
+function sources(s, index) {
+  const { raw, spot, weather: w } = s;
+  return (
+    table(raw, index) +
+    text('Моделей волн / ветра', w.waveCount + ' / ' + w.windCount) +
+    text('Разброс моделей Hs', units(w.spread, 'м', 2)) +
+    text('Разбивка на волны', s.wave.systems.length ? html(w.systemSource) : '—') +
+    dataFiles(raw, index) +
+    '<h3>Проверить спот</h3>' +
+    text('Координаты', spot.lat.toFixed(5) + '° N · ' + spot.lon.toFixed(5) + '° E') +
+    spotLinks(spot) +
+    '<h3>Прогноз по району</h3><div class="direct">' +
+    link('https://www.windfinder.com/forecast/ahangama', 'Windfinder · Ахангама') +
+    link('https://www.swellnet.com/forecasts/sri-lanka/galle', 'Swellnet · Галле') +
+    '</div>' +
+    '<button class="text-link" id="source-guide">О расчёте и источниках</button>' +
+    '<p class="meta">Сбор данных · ' +
+    shortDate(Date.parse(index.fetchedAt)) +
+    ' в ' +
+    localTime(Date.parse(index.fetchedAt)) +
+    ' по Шри-Ланке.</p>'
+  );
+}
+
+export function panel(index, openGuide, forecast, setTime, timelineView) {
   const body = $('panel-body'),
     panel = $('spot-panel');
   const mobile = matchMedia('(max-width:800px)');
+  const tight = matchMedia('(max-height:490px), (max-width:800px) and (max-height:740px)');
+  const sections = [...$('panel-nav').querySelectorAll('button')];
+  let section = 'conditions',
+    near = false,
+    state;
+
   function compact(flag) {
-    panel.classList.toggle('compact', flag && mobile.matches);
-    $('details-toggle').setAttribute('aria-expanded', String(!flag || !mobile.matches));
-    $('details-toggle').disabled = !mobile.matches;
-    $('details-toggle').title = mobile.matches ? 'Развернуть или свернуть прогноз' : '';
+    const canFold = mobile.matches || tight.matches;
+    panel.classList.toggle('compact', canFold && flag);
+    $('details-toggle').setAttribute('aria-expanded', String(!canFold || !flag));
+    $('details-toggle').disabled = !canFold;
+    $('details-toggle').title = canFold ? 'Развернуть или свернуть прогноз' : '';
   }
-  $('details-toggle').onclick = () => compact(!panel.classList.contains('compact'));
-  mobile.addEventListener('change', () => compact(mobile.matches));
+  // On short screens one tap switches between the day grid and details.
+  const fullGrid = () => tight.matches && !$('timeline').classList.contains('collapsed');
+  $('details-toggle').onclick = () => {
+    const opening = panel.classList.contains('compact');
+    if (opening && fullGrid()) timelineView.expand(false);
+    compact(!opening);
+  };
+  $('forecast-toggle').addEventListener('click', () => {
+    if (fullGrid()) compact(true);
+  });
+  const adapt = () => compact(mobile.matches || fullGrid());
+  mobile.addEventListener('change', adapt);
+  tight.addEventListener('change', adapt);
   function setOpen(open) {
     document.body.classList.toggle('panel-open', open);
     panel.hidden = !open;
     body.scrollTop = 0;
-    compact(open);
+    section = 'conditions';
+    near = false;
+    adapt();
   }
+
+  function showHour() {
+    const active = body.querySelector('.hour-sample[aria-pressed=true]');
+    if (!active || !body.clientHeight) return;
+    const head =
+      body.querySelector('.hour-head').offsetHeight || body.querySelector('.hour-columns').offsetHeight;
+    const row = active.getBoundingClientRect();
+    // Align whole rows below the pinned headings.
+    const above = Math.max(0, Math.round((body.clientHeight - head - row.height) / (2 * row.height)));
+    body.scrollTop += row.top - body.getBoundingClientRect().top - head - above * row.height;
+  }
+  for (const [id, event] of [
+    ['hour', 'input'],
+    ['now', 'click'],
+  ]) {
+    $(id).addEventListener(event, () => {
+      if (section === 'hours' && !body.querySelector('.alert')) showHour();
+    });
+  }
+
+  function render(reset = false) {
+    const s = state;
+    const expanded = reset
+      ? []
+      : Array.from(body.querySelectorAll('details[open] summary'), el => el.textContent);
+    const scroll = reset ? 0 : body.scrollTop;
+    for (const button of sections)
+      button.setAttribute('aria-pressed', String(button.dataset.section === section));
+    const content =
+      section === 'sources'
+        ? sources(s, index)
+        : section === 'hours'
+          ? hourly(s, forecast)
+          : conditions(s, forecast, near);
+    body.innerHTML = warnings(s, index, section) + content;
+    for (const details of body.querySelectorAll('details'))
+      details.open = expanded.includes(details.querySelector('summary').textContent);
+    body.scrollTop = scroll;
+    if (section === 'conditions') bindComparison(body, setTime);
+  }
+  for (const button of sections) {
+    button.onclick = () => {
+      section = button.dataset.section;
+      render(true);
+      if (section === 'hours' && !body.querySelector('.alert')) showHour();
+    };
+  }
+  body.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.zone) {
+      near = button.dataset.zone === 'break';
+      const focus = button.matches(':focus-visible');
+      render();
+      if (focus) body.querySelector('[data-zone][aria-pressed=true]')?.focus({ preventScroll: true });
+    }
+    if (button.id === 'source-guide') openGuide('sources');
+    if (button.id === 'model-guide') openGuide('model');
+    if (button.id === 'panel-rise' || button.id === 'panel-set') {
+      const rise = button.id === 'panel-rise';
+      setTime(rise ? state.solar.sunrise : state.solar.sunset, rise ? 'rise' : 'set');
+      compact(true);
+    }
+    if (button.dataset.time) {
+      const hour = button.classList.contains('hour-sample');
+      const focus = button.matches(':focus-visible');
+      const jump = button.parentElement.classList.contains('hour-jump');
+      const stamp = button.dataset.time;
+      setTime(Number(stamp));
+      const selector = hour || jump ? '.hour-sample' : '.turns button';
+      const target = body.querySelector(selector + '[data-time="' + stamp + '"]');
+      if (jump) showHour();
+      if (focus) target?.focus({ preventScroll: true });
+    }
+  });
+
   function update(s) {
-    const { raw, weather: w, spot, wave: b, time, light } = s;
+    const { weather: w, spot, wave: b, time } = s;
+    const reset = state?.spot !== spot;
+    state = s;
     $('readout-title').textContent = spot.name;
     $('conditions').innerHTML = [
-      ['waves', units(b.height, 'м')],
-      ['timer', units(b.period, 'с')],
+      ['waves', units(b.hasHeight ? b.height : null, 'м')],
+      ['timer', units(b.period || null, 'с')],
       ['wind', units(w.wind, 'м/с')],
     ]
       .map(([name, value]) => '<span>' + icon(name) + value + '</span>')
       .join('');
     if (panel.hidden) return;
-    const night = !light.visible;
-    const alerts = [];
-    if (w.stormModels) alerts.push('Прогноз грозы · ' + w.stormModels + ' из ' + w.codeCount + ' моделей.');
-    if (index.unavailable.length)
-      alerts.push('Нет данных от части источников. ' + index.unavailable.map(html).join(', ') + '.');
-    if (w.storms.length) alerts.push('GDACS сообщает о циклоне в регионе. Проверьте местные предупреждения.');
-    if (w.storms.length || w.stormModels || w.gust > 21 || w.wind > 13)
-      alerts.push(link('https://meteo.gov.lk/', 'Предупреждения метеослужбы'));
-    if (b.windOnly) alerts.push('Морские данные недоступны. Показана лишь оценка ветрового волнения.');
-    if (night) alerts.push('Солнце за горизонтом. Сёрферы скрыты.');
-    else if (!b.surfers) alerts.push('При этих условиях модель не показывает сёрферов.');
     $('pin-name').textContent = spot.name;
     $('pin-subtitle').textContent =
-      BOTTOMS[spot.bottom].label + ' · ' + SIDES[spot.side] + ' · ' + localTime(time);
+      BOTTOMS[spot.bottom].label + ' · ' + SIDES[spot.side] + ' · ' + shortDate(time) + ' ' + localTime(time);
+    const wind = b.windSide
+      ? '<span class="air-speed ' + b.windSide + '">' + travelArrow(w.windFrom) + '</span>'
+      : '';
     $('summary').innerHTML =
-      info('waves', 'Прибой', b.height, 'м') +
-      info('timer', 'Период', b.period, 'с') +
-      info('wind', 'Ветер', w.wind, 'м/с');
-    const expanded = Array.from(body.querySelectorAll('details')).map(el => el.open);
-    const scroll = body.scrollTop;
-    const sr = s.solar;
-    body.innerHTML =
-      (alerts.length ? '<p class="alert">' + alerts.join(' ') + '</p>' : '') +
-      table(raw, index) +
-      '<h3>Проверить спот</h3>' +
-      spotLinks(spot) +
-      '<p class="note">' +
-      html(spot.note) +
-      '</p>' +
-      comparison(index.day, time, spot, forecast) +
-      text('Координаты', spot.lat.toFixed(5) + '° N · ' + spot.lon.toFixed(5) + '° E') +
-      text('Волна идёт на', directionIcon(b.toward) + bearing(b.toward)) +
-      text('Ветер · ' + b.windType.toLowerCase(), bearing(w.windFrom)) +
-      text('Вода / воздух', units(w.waterTemp, '°C', 0) + ' / ' + units(w.temperature, '°C', 0)) +
-      text(
-        'Восход / закат',
-        '<button class="solar-link" id="panel-rise" aria-label="Показать восход">' +
-          localTime(sr.sunrise) +
-          '</button> / <button class="solar-link" id="panel-set" aria-label="Показать закат">' +
-          localTime(sr.sunset) +
-          '</button>'
-      ) +
-      '<details><summary>Параметры модели</summary>' +
-      text('Частота волн', units(b.frequency, 'Гц', 3)) +
-      text('Длина у пика', units(b.length, 'м')) +
-      text('Скорость волны', units(b.speed, 'м/с')) +
-      text('Свелл в море', units(w.swellHeight, 'м') + ' · ' + units(w.swellPeriod, 'с')) +
-      text('Свелл приходит с', bearing(w.swellFrom)) +
-      text('Оценка глубины у пика', b.depth > 0 ? units(b.depth, 'м') : '—') +
-      text('Уровень моря от MSL', units(w.level, 'м', 2)) +
-      text('Макс. порыв', units(w.gust, 'м/с')) +
-      text('Разброс моделей Hs', units(w.spread, 'м', 2)) +
-      '<p>Высота прибоя рассчитана от подошвы до гребня. Рост выпрямившегося сёрфера — 1,75 м. Число людей в сцене условное.</p></details>' +
-      dataFiles(raw, index) +
-      '<button class="text-link" id="source-guide">О расчёте и источниках</button>' +
-      '<p class="meta">Сбор данных · ' +
-      shortDate(Date.parse(index.fetchedAt)) +
-      ' в ' +
-      localTime(Date.parse(index.fetchedAt)) +
-      '<br>Оценка для просмотра. Проверяйте условия на месте.</p>';
-    Array.from(body.querySelectorAll('details')).forEach((el, i) => (el.open = !!expanded[i]));
-    body.scrollTop = scroll;
-    bindComparison(body, setTime);
-    $('source-guide').onclick = onSources;
-    $('panel-rise').onclick = () => {
-      setTime(sr.sunrise, 'rise');
-      compact(true);
-    };
-    $('panel-set').onclick = () => {
-      setTime(sr.sunset, 'set');
-      compact(true);
-    };
+      info('waves', 'Прибой', b.hasHeight ? b.height : null, 'м') +
+      info('timer', 'Период', b.period || null, 'с') +
+      info('wind', 'Ветер' + wind, w.wind, 'м/с');
+    $('summary').lastElementChild.title = b.windType + (b.windSide ? ' · ' + bearing(w.windFrom) : '');
+    render(reset);
   }
   return { update, setOpen };
 }

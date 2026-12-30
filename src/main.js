@@ -1,4 +1,4 @@
-import { windowFor } from './dates.js';
+import { DAY, windowFor } from './dates.js';
 import { DEG, ROT, clamp } from './geo.js';
 import { solarPosition, sunTimes } from './sun.js';
 import { prepareSpot, breakAt } from './break.js';
@@ -8,6 +8,7 @@ import { outsideCoast } from './scene/camera.js';
 import { createWorld } from './scene/world.js';
 import { $, attachIcons, switchIcon } from './ui/format.js';
 import { timeline, defaultTime } from './ui/timeline.js';
+import { compareDays } from './ui/comparison.js';
 import { panel } from './ui/panel.js';
 import { guide } from './ui/guide.js';
 import { windLayer } from './ui/wind.js';
@@ -41,7 +42,7 @@ async function read(path, version = '') {
 }
 
 async function start() {
-  const sourceList = read('sources.json');
+  const sourceList = read('sources.json', mapVersion);
   const canvas = $('view');
   const test = document.createElement('canvas').getContext('webgl2');
   const debug = test?.getExtension('WEBGL_debug_renderer_info');
@@ -107,7 +108,7 @@ async function start() {
   $('status').textContent = 'Строим побережье…';
   const actions = {
     redraw,
-    topEdge: () => ($('stale').hidden ? $('timeline') : $('stale')).getBoundingClientRect().bottom,
+    topEdge: () => $('timeline').getBoundingClientRect().bottom,
     tracking: () => !world.flat && world.options.follow && !!world.options.shot,
     manual(orbit) {
       if (orbit && actions.tracking()) return;
@@ -148,8 +149,13 @@ async function start() {
   world.resize(innerWidth, innerHeight);
   const controls = world.controls;
   const help = guide(catalogue, index);
-  const timelineView = timeline(index, setTime);
-  const info = panel(index, () => help.open('sources'), forecast, setTime);
+  const timelineView = timeline(index, setTime, () => {
+    if (started && mode === 'map' && !controls.flight && !controls.handControlled)
+      controls.jump(cameraView('map'));
+    else if (started && world.options.shot) world.shot(world.options.shot, false);
+    redraw();
+  });
+  const info = panel(index, help.open, forecast, setTime, timelineView);
   const buttons = Array.from(document.querySelectorAll('[data-view]'));
   const labels = markers(world, spots, choose, () => {
     id = 0;
@@ -278,7 +284,12 @@ async function start() {
     const light = solarPosition(now, spot.lat, spot.lon);
     const solar = sunTimes(now, spot.lat, spot.lon);
     light.visible = now >= solar.sunrise && now <= solar.sunset;
-    state = { time: now, weather, raw, waves, wave, spot, id, light, solar };
+    // Changing only the date selects another column of the same table.
+    const days =
+      state?.spot === spot && (now - state.days[0].at) % DAY === 0
+        ? state.days
+        : compareDays(index.day, now, spot, forecast);
+    state = { time: now, weather, raw, waves, wave, spot, id, light, solar, days };
     world.setWaves(wave, weather, waves);
     world.sunlight(light, weather);
     timelineView.update(state);
@@ -317,8 +328,10 @@ async function start() {
     info.setOpen(show);
     redraw();
   }
-  const cameraView = name =>
-    world.preset?.(name, state.wave) ?? controls.preset(name, state.wave, world.terrain);
+  const cameraView = name => {
+    const focus = name === 'map' ? state.spot : state.wave;
+    return world.preset?.(name, focus) ?? controls.preset(name, focus, world.terrain);
+  };
   function preset(name, instant = false, keepPanel = false) {
     selector.hide();
     if (!keepPanel) setPanel(false);
@@ -473,7 +486,7 @@ async function start() {
     redraw();
   };
   window.addEventListener('keydown', e => {
-    if ($('guide').open || $('imagery').open) return;
+    if (e.defaultPrevented || $('guide').open || $('imagery').open) return;
     if (e.key === 'Escape') {
       if (hidden) clean(false);
       else if (!$('layer-list').hidden || !$('spot-list').hidden) selector.hide();
@@ -491,7 +504,7 @@ async function start() {
       redraw();
     }
     if (e.code === 'Space') {
-      if (e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
+      if (e.target.matches('button:focus-visible, summary, a')) return;
       e.preventDefault();
       pause(!paused);
     }

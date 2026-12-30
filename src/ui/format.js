@@ -1,4 +1,4 @@
-import { compass } from '../geo.js';
+import { compass, wrap } from '../geo.js';
 export const $ = id => document.getElementById(id);
 export function icon(name, extra = '') {
   return (
@@ -47,9 +47,33 @@ export function link(url, text, info = '') {
 export const num = (v, n = 1) => (Number.isFinite(v) ? v.toFixed(n).replace('.', ',') : '—');
 export const units = (v, unit, n = 1) => (Number.isFinite(v) ? num(v, n) + ' ' + unit : '—');
 export const bearing = v => (Number.isFinite(v) ? compass(v) + ' ' + (Math.round(v) % 360) + '°' : '—');
+export const degrees = value => (Number.isFinite(value) ? (Math.round(value) % 360) + '°' : '—');
+export const levelTrend = change =>
+  !Number.isFinite(change)
+    ? ''
+    : Math.abs(change) < 0.005
+      ? 'без изменений'
+      : change > 0
+        ? 'растёт'
+        : 'падает';
+// Like the wind overlay, arrows point along travel. A numeric bearing next
+// to an arrow is the meteorological direction of origin.
+export const travelArrow = from => (Number.isFinite(from) ? directionIcon(wrap(from + 180)) : '');
+export const crossLabel = cross => {
+  if (!cross) return 'Нет второй системы';
+  if (cross.share < 0.1) return 'Слабая вторая волна';
+  if (cross.angle < 15) return 'Почти параллельно';
+  if (cross.angle < 45) return 'Под углом';
+  if (cross.angle < 135) return 'Поперечные волны';
+  return 'Встречные волны';
+};
 export const directionIcon = degrees =>
   Number.isFinite(degrees)
-    ? '<span style="display:inline-block;transform:rotate(' + degrees + 'deg)">' + icon('arrow-up') + '</span>'
+    ? '<span style="display:inline-block;transform:rotate(' +
+      degrees +
+      'deg)">' +
+      icon('arrow-up') +
+      '</span>'
     : '';
 export function weatherSymbol(code, daylight) {
   if (code >= 95) return 'cloud-lightning';

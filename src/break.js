@@ -1,7 +1,7 @@
 import { DEG, ROT, clamp, delta, mix, project, wrap } from './geo.js';
-import { windSea } from './forecast.js';
+import { CALM_WIND, highWind, windSea } from './forecast.js';
+import { G, crossingOf, incidentSystems, waveEnergy } from './waves.js';
 
-const G = 9.81;
 export const RIDER_HEIGHT = 1.75;
 export const BOTTOMS = {
   // Breaker index, typical grade at the lip, sharpness and label. These are
@@ -58,23 +58,39 @@ export function prepareSpot(spot, grid) {
   };
 }
 
-// A simplified refracting ray with a depth-limited breaker. Inputs are
-// meteorological "from" bearings; return both "from" and propagation bearings.
+function relativeWind(speed, from, onshore) {
+  if (!Number.isFinite(speed)) return { windType: 'Нет данных' };
+  if (speed < CALM_WIND) return { windType: 'Штиль' };
+  if (!Number.isFinite(from)) return { windType: 'Без направления' };
+  const normal = onshore / speed;
+  if (Math.abs(normal) < Math.sin(15 * DEG)) return { windType: 'Боковой', windSide: 'cross' };
+  const angled = Math.abs(normal) < Math.cos(45 * DEG);
+  if (normal > 0) return { windType: angled ? 'Боковой к берегу' : 'К берегу', windSide: 'onshore' };
+  return { windType: angled ? 'Боковой от берега' : 'От берега', windSide: 'offshore' };
+}
+
+// Refract simultaneous wave systems to a common depth-limited breaker.
+// The board rides one equivalent breaker, with its own period and heading.
 export function breakAt(spot, weather) {
   const profile = BOTTOMS[spot.bottom];
   const air = weather.wind ?? 0;
-  const onshore = air * Math.cos(delta(spot.normal, weather.windFrom ?? spot.normal) * DEG);
-  const windOnly = !(weather.period > 0 && Number.isFinite(weather.waveFrom) && weather.height != null);
+  const onshore = Number.isFinite(weather.windFrom)
+    ? air * Math.cos(delta(spot.normal, weather.windFrom) * DEG)
+    : 0;
+  const windOnly = !Number.isFinite(weather.height);
   const fetch = Math.max(0, onshore / (air || 1)) * 60000;
   const local = windSea(air, fetch);
   const offshoreHeight = windOnly ? local.height : weather.height;
-  const period = windOnly ? local.period : weather.period;
+  const period = windOnly ? local.period : (weather.period ?? 0);
   const source = windOnly ? weather.windFrom : weather.waveFrom;
   const normal = spot.shelfBearing ?? spot.normal;
   const slope = spot.shelfSlope ?? 0.015;
-  const inc = delta(normal, source ?? normal);
-  const incidence = clamp(inc, -85, 85) * DEG;
-  const power = clamp(Math.cos(inc * DEG), 0, 1);
+  // An isolated wind-wave record can be a small part of an otherwise
+  // unresolved sea. Do not assign the entire ensemble to that partition.
+  const split = !windOnly && weather.systems?.some(s => !s.wind);
+  const single = Number.isFinite(source) && offshoreHeight > 0 ? [{ from: source, period, power: 1 }] : [];
+  const { rays, reception } = incidentSystems(split ? weather.systems : single, normal);
+  const incoming = rays.filter(ray => ray.weight > 0);
   const relativeLevel = clamp(weather.tide ?? 0, -1.2, 1.2);
   const grade = 0.8 * profile.grade + 0.2 * slope;
   const speed = period > 0 ? (G * period) / (2 * Math.PI) : 0;
@@ -86,21 +102,22 @@ export function breakAt(spot, weather) {
     spot.exposure *
     compression *
     windLoss *
-    Math.sqrt(power) *
+    Math.sqrt(reception) *
     clamp(1 - relativeLevel * (0.1 + profile.steep * 0.09), 0.78, 1.19);
-  const windType = !Number.isFinite(weather.wind)
-    ? 'Нет данных'
-    : air < 0.8
-      ? 'Штиль'
-      : onshore < -air * 0.5
-        ? 'От берега'
-        : onshore > air * 0.5
-          ? 'К берегу'
-          : 'Боковой';
+  const known = !windOnly && (rays.length > 0 || offshoreHeight === 0);
+  const canEstimate =
+    windOnly && Number.isFinite(weather.wind) && (air === 0 || Number.isFinite(weather.windFrom));
+  const { energy, power } = waveEnergy(known ? received : null, period);
   const base = {
     id: spot.id,
     windOnly,
-    windType,
+    hasHeight: known || canEstimate,
+    ...relativeWind(weather.wind, weather.windFrom, onshore),
+    energy,
+    power,
+    arrivalFrom: known ? (incoming[0]?.from ?? null) : null,
+    systems: split ? rays : [],
+    crossing: null,
     onshore,
     windFrom: weather.windFrom,
     wind: air,
@@ -125,14 +142,26 @@ export function breakAt(spot, weather) {
     surfers: 0,
   };
   if (received < 0.025 || !speed) return base;
-  // Conserve normal energy flux (linear shoaling, Snell's law) until
-  // H(d) = gamma*d. This avoids applying an arbitrary height multiplier at a pin.
-  function transformed(depth) {
-    const w = dispersion(period, depth);
-    const angle = Math.asin(clamp((w.phaseSpeed / speed) * Math.sin(incidence), -0.999, 0.999));
-    const shoaling = Math.sqrt((speed * 0.5) / w.groupSpeed);
-    const refraction = Math.sqrt(Math.cos(incidence) / Math.cos(angle));
-    return { ...w, angle, height: received * shoaling * refraction };
+  // The shares already include cos(incidence). Preserve the sum of normal
+  // fluxes at depth d, then combine independent variances, never amplitudes.
+  function transformed(depth, final = false) {
+    let variance = 0,
+      east = 0,
+      north = 0;
+    for (const ray of incoming) {
+      const { phaseSpeed, groupSpeed } = dispersion(ray.period, depth);
+      const deepSpeed = (G * ray.period) / (2 * Math.PI);
+      const angle = Math.asin(clamp((phaseSpeed / deepSpeed) * Math.sin(ray.incidence), -0.999, 0.999));
+      const weight = ray.share / (groupSpeed * Math.cos(angle));
+      variance += weight;
+      if (final) {
+        ray.nearFrom = wrap(normal + angle / DEG);
+        ray.nearHeight = received * Math.sqrt(0.5 * speed * weight);
+        east += weight * Math.sin(angle);
+        north += weight * Math.cos(angle);
+      }
+    }
+    return { height: received * Math.sqrt(0.5 * speed * variance), angle: Math.atan2(east, north) };
   }
   let lo = 0.02,
     hi = Math.max(15, received * 3);
@@ -142,24 +171,22 @@ export function breakAt(spot, weather) {
     else hi = d;
   }
   const depth = (lo + hi) * 0.5;
-  const w = transformed(depth);
+  const w = transformed(depth, true);
+  const { length, phaseSpeed } = dispersion(period, depth);
   const from = wrap(normal + w.angle / DEG),
     heading = from * DEG - ROT;
   const shift = clamp((depth - 1.55 - relativeLevel) / grade, -26, 45);
   const tooRough =
-    !Number.isFinite(weather.wind) ||
-    air > 13 ||
-    weather.gust > 21 ||
-    weather.stormModels >= 2 ||
-    w.height > 3.8;
+    !Number.isFinite(weather.wind) || highWind(weather) || weather.stormModels >= 2 || w.height > 3.8;
   return {
     ...base,
+    crossing: crossingOf(base.systems),
     from,
     toward: wrap(from + 180),
     height: w.height,
     depth,
-    length: w.length,
-    speed: w.phaseSpeed,
+    length,
+    speed: phaseSpeed,
     x: spot.x + Math.sin(heading) * shift,
     z: spot.z - Math.cos(heading) * shift,
     surfers:

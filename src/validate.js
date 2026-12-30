@@ -49,7 +49,9 @@ export function checkHourly(id, data, { start, end }, required, fields = require
       assert(!required.includes(field), id + ': no ' + field);
       continue;
     }
-    const base = field.replace(/^(swell_|wind_)wave_/, 'wave_').replace('peak_period', 'period');
+    const base = field
+      .replace(/^(?:(?:secondary_|tertiary_)?swell_|wind_)wave_/, 'wave_')
+      .replace('peak_period', 'period');
     const [lo, max, unit] = limits[base] ?? [];
     const min = base === 'wave_period' && !required.includes(field) ? 0 : lo;
     assert(unit && data.hourly_units[field] === unit, id + ': expected ' + unit + ' for ' + field);

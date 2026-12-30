@@ -1,7 +1,11 @@
 import { delta, DEG, mix, wrap } from './geo.js';
 import { HOUR, DAY } from './dates.js';
+import { interpolateSystems, waveEnergy, waveSystems } from './waves.js';
+import { seaLevels } from './levels.js';
 
 const finite = Number.isFinite;
+export const CALM_WIND = 0.8;
+export const highWind = weather => weather.wind > 13 || weather.gust > 21;
 const mean = xs => (xs.length ? xs.reduce((sum, n) => sum + n, 0) / xs.length : null);
 export function direction(degrees, weights = []) {
   let x = 0,
@@ -33,6 +37,7 @@ export function sample(data, time, interpolate = true) {
     else if (!finite(a) || !finite(b)) result[k] = null;
     else result[k] = k.includes('direction') ? wrap(a + fraction * delta(a, b)) : mix(a, b, fraction);
   }
+  if (fraction && d.swell_wave_height) interpolateSystems(d, i, fraction, result);
   return result;
 }
 
@@ -67,9 +72,6 @@ export function combineModels(rows) {
   const avg = (group, key) => mean(group.map(d => d[key]).filter(finite));
   const energy = seas.map(d => d.wave_height ** 2);
   const total = energy.reduce((a, b) => a + b, 0);
-  const swells = seas.filter(
-    d => d.swell_wave_height > 0 && d.swell_wave_period > 0 && finite(d.swell_wave_direction)
-  );
   const rms = (group, key) => Math.sqrt(mean(group.map(d => d[key] ** 2)) ?? 0);
   const wind = avg(air, 'wind_speed_10m');
   const windFrom = direction(
@@ -80,16 +82,29 @@ export function combineModels(rows) {
   const modes = new Map(weather.map(v => [v, weather.filter(w => w === v).length]));
   const mode = [...modes].sort((a, b) => b[1] - a[1])[0]?.[0];
   const gusts = air.map(d => d.wind_gusts_10m).filter(finite);
-  const waveFrom =
-    direction(
-      seas.map(d => d.wave_direction),
-      energy
-    ) ?? seas[0]?.wave_direction;
+  const waveFrom = direction(
+    seas.map(d => d.wave_direction),
+    energy
+  );
   const period = total ? seas.reduce((p, d, i) => p + energy[i] * d.wave_period, 0) / total : null;
+  const height = seas.length ? rms(seas, 'wave_height') : null;
+  const { systems, systemSource } = waveSystems(rows);
+  // Keep the ensemble summary separate from the simultaneous systems of
+  // one provider. No bearing averaged across providers defines a crossing.
+  const swells = seas.filter(
+    d => d.swell_wave_height > 0 && d.swell_wave_period > 0 && finite(d.swell_wave_direction)
+  );
   return {
-    height: seas.length ? rms(seas, 'wave_height') : null,
+    height,
     period,
     waveFrom,
+    ...waveEnergy(height, period),
+    peakPeriod: avg(
+      seas.filter(d => d.wave_peak_period > 0),
+      'wave_peak_period'
+    ),
+    systems,
+    systemSource,
     swellHeight: swells.length ? rms(swells, 'swell_wave_height') : null,
     swellPeriod: avg(swells, 'swell_wave_period'),
     swellFrom: direction(
@@ -100,6 +115,8 @@ export function combineModels(rows) {
     windFrom,
     gust: gusts.length ? Math.max(...gusts) : null,
     temperature: avg(air, 'temperature_2m'),
+    precipitation: avg(air, 'precipitation'),
+    pressure: avg(air, 'pressure_msl'),
     cloud: avg(air, 'cloud_cover'),
     weather: mode,
     stormModels: weather.filter(c => c >= 95).length,
@@ -132,6 +149,7 @@ function regionalStorms(events, at) {
 }
 
 export function makeForecast(catalogue, data) {
+  const levels = seaLevels(data.ocean);
   const msl = mean(data.ocean?.hourly?.sea_level_height_msl?.filter(finite) ?? []);
   const metno = (data.metno?.properties?.timeseries ?? []).map(d => ({
     time: Date.parse(d.time),
@@ -141,12 +159,18 @@ export function makeForecast(catalogue, data) {
     const ensemble = combineModels(readModels(catalogue, data, time, true));
     const ocean = sample(data.ocean, time);
     const level = ocean?.sea_level_height_msl;
+    const before = sample(data.ocean, time - HOUR / 2)?.sea_level_height_msl;
+    const after = sample(data.ocean, time + HOUR / 2)?.sea_level_height_msl;
+    const velocity = ocean?.ocean_current_velocity;
     return {
       ...ensemble,
       time,
       level,
+      levelChange: [level, before, after].every(finite) ? after - before : null,
       tide: finite(level) && finite(msl) ? level - msl : 0,
       waterTemp: ocean?.sea_surface_temperature,
+      currentSpeed: finite(velocity) ? velocity / 3.6 : null,
+      currentToward: velocity > 0 ? ocean.ocean_current_direction : null,
       storms: regionalStorms(data.gdacs, time),
     };
   }
@@ -155,5 +179,5 @@ export function makeForecast(catalogue, data) {
     const met = metno.find(d => d.time === nearest);
     return { rows: readModels(catalogue, data, time, false), ocean: sample(data.ocean, time, false), met };
   }
-  return { at, rawAt };
+  return { at, rawAt, levels };
 }

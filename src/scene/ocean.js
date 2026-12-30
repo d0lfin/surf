@@ -3,10 +3,20 @@ import { common, uniform } from './common.js';
 import { coastGL } from './ground.js';
 import { sunGL } from './light.js';
 import { DEG, ROT, clamp } from '../geo.js';
+import { G } from '../waves.js';
 
 export function axisFor(from) {
   const b = from * DEG - ROT;
   return { x: Math.sin(b), z: -Math.cos(b) };
+}
+
+// Two representative linear waves outside the surf zone. The phase
+// increases toward the source, so a crest travels away from that source.
+// A sinusoid of amplitude Hs / √8 has the variance Hs² / 16.
+export function offshoreTrain(ray) {
+  const { x, z } = axisFor(ray.from);
+  const length = (G * ray.period ** 2) / (2 * Math.PI);
+  return [x / length, z / length, 1 / ray.period, ray.height / Math.sqrt(8)];
 }
 
 // Wave-local coordinates: x runs along the crest, z points back out to sea.
@@ -39,6 +49,7 @@ export function localSurface(w, x, z, t) {
 
 const waveGL = /* glsl */ `
 uniform vec2 focus, offshore, approach, windVec;
+uniform vec4 trainA, trainB;
 uniform float height, cycles,wavelength,deepLength,steep,chop,side,spotDetail,showReef;
 uniform vec4 trail, leftTouch, rightTouch, landing;
 uniform sampler2D breakers;
@@ -56,6 +67,7 @@ float profile(float cycle) {
 }
 varying vec3 vWorld;
 varying vec4 vField;
+varying vec3 vTrains;
 varying float vBlend;
 `;
 const vertexShader =
@@ -107,7 +119,13 @@ void main(){
   float detail=height*nearProfile+sin(q.y*1.72+q.x*.72+time*2.7)*chop*.046;
   float waterline=(.121*sin(.42*p.x+speed*TAU)+.108*cos(.163*p.x+time)+.07*sin(p.y+time));
   float atten=1.-smoothstep(max(range*1.5,84.),max(range*3.4,212.),travel);
-  float elevation=mix(swell*height,detail,tight)*atten*smoothstep(0.,9.,d)+waterline*(1.-smoothstep(0.,9.,d));
+  // Keep the equivalent refracted breaker under the boards. Farther
+  // offshore blend to the actual headings, wavelengths and frequencies.
+  vTrains.xy=vec2(dot(p,trainA.xy)+time*trainA.z,dot(p,trainB.xy)+time*trainB.z)
+      +vec2(.13*mask,.37+.12*variation);
+  vTrains.z=step(.0001,trainB.w)*smoothstep(138.,410.,d)*smoothstep(3.,11.,dep);
+  float sea=mix(swell*height,dot(cos(TAU*vTrains.xy),vec2(trainA.w,trainB.w)),vTrains.z);
+  float elevation=mix(sea,detail,tight)*atten*smoothstep(0.,9.,d)+waterline*(1.-smoothstep(0.,9.,d));
   float sheltered=smoothstep(.03,.85,texture2D(coverMap,groundUV(p)).a);
   vWorld=vec3(p.x,elevation*(1.-sheltered),p.y);
   vField=vec4(regional,d,dep,nearPhase);
@@ -118,6 +136,13 @@ void main(){
 // Cover B is persistent optical brightness over water, not measured depth.
 // The lagoon mask is independent of the distance from the oceanfront.
 const shelfGL = /* glsl */ `
+float offshoreLight(float band){
+  vec2 resolved=1.-smoothstep(vec2(.2),vec2(.52),fwidth(vTrains.xy));
+  vec2 weights=vec2(trainA.w,trainB.w);
+  vec2 phase=TAU*vTrains.xy;
+  vec2 beams=.048*cos(phase)-.034*sin(phase);
+  return mix(band,dot(weights*resolved,beams)/max(.26,length(weights)),vTrains.z);
+}
 vec3 waterColour(float d,float bed,float light,float bottom,float noise,float fractal,out float reef){
   float contrast=mix(1.,1.24,smoothstep(220.,2000.,range));
   float offset=12.*(noise-.5)+3.6*(fractal-.5);
@@ -234,7 +259,7 @@ void main(){
   foam*=1.-smoothstep(.19,.62,fwidthPhase);
   float lightBand=(ridge*.126-.082*wave)*(.37+.64*variance);
   lightBand*=(1.-smoothstep(.19,.52,fwidthPhase))*(1.-.6*smoothstep(119.,402.,d));
-  color+=vec3(.44,.94,1.)*lightBand*(.28+fractal);
+  color+=vec3(.44,.94,1.)*offshoreLight(lightBand)*(.28+fractal);
   color+=vec3(.024,.081,.096)*(fine.a-.5);
 
   // Surface normals combine animated capillary waves, wind chop and the
@@ -379,7 +404,7 @@ void main(){
   float foam=energy*sat(comb*(.64+.65*fine.a)+.83*tail+smoothstep(.59,.83,q)*step(.3,crest));
   float resolved=1.-smoothstep(.2,.52,fwidth(phase));
   float lightBand=(.126*crest*crest-.074*sin(TAU*phase))*(1.-.6*smoothstep(119.,402.,d));
-  c+=vec3(.44,.94,1.)*lightBand*(.37+.64*n)*(.28+q)*resolved;
+  c+=vec3(.44,.94,1.)*offshoreLight(lightBand*resolved)*(.37+.64*n)*(.28+q);
   c+=vec3(.023,.081,.091)*(fine.a-.5);
   float surge=max(1.-smoothstep(.5,4.2,d+3.*(q-.5)),smoothstep(.08,.84,-shore.y)*smoothstep(.27,.75,q));
   c=mix(c,vec3(.953,.99,.97),max(foam*resolved*smoothstep(.04,.65,spot.y),surge));
@@ -429,6 +454,8 @@ export function ocean(uniforms, low) {
     focus: uniform(new T.Vector2()),
     offshore: uniform(new T.Vector2()),
     approach: uniform(new T.Vector2()),
+    trainA: uniform(new T.Vector4(0, 0, 0, 0)),
+    trainB: uniform(new T.Vector4(0, 0, 0, 0)),
     windVec: uniform(new T.Vector2()),
     height: uniform(1),
     cycles: uniform(0),
@@ -469,10 +496,17 @@ export function ocean(uniforms, low) {
     setStations(stations, terrain);
     uniforms.focus.value.set(w.x, w.z);
     const n = axisFor(w.from),
-      a = axisFor(conditions.waveFrom ?? w.from),
+      a = axisFor(w.arrivalFrom ?? conditions.waveFrom ?? w.from),
       air = axisFor(w.windFrom ?? w.from);
     uniforms.offshore.value.set(n.x, n.z);
     uniforms.approach.value.set(a.x, a.z);
+    if (w.crossing) {
+      uniforms.trainA.value.fromArray(offshoreTrain(w.systems[0]));
+      uniforms.trainB.value.fromArray(offshoreTrain(w.systems[1]));
+    } else {
+      uniforms.trainA.value.set(0, 0, 0, 0);
+      uniforms.trainB.value.set(0, 0, 0, 0);
+    }
     uniforms.windVec.value.set(air.x, air.z);
     uniforms.height.value = w.height;
     uniforms.windSpeed.value = w.wind;
